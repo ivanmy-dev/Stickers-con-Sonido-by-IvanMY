@@ -1,22 +1,53 @@
-# Stickers con Sonido
+<p align="center">
+  <a href="#es"><strong>ES</strong></a> &nbsp;·&nbsp; <a href="#en"><strong>EN</strong></a>
+</p>
 
-Aplicación Android creada por **IvànMY** para hacer **stickers con sonido** (WebP animado o imagen fija + audio Ogg/Opus) a partir de enlaces de video o archivos de tu celular, con recorte de tiempo, encuadre `1:1` y envío directo a tu chat propio de WhatsApp.
+<a id="es"></a>
 
-## Descargar APK (Android)
+# Stickers con Sonido by IvànMY
 
-> **[Descargar última versión (.apk)](https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/latest)**
+Es una aplicación para Android creada por IvànMY para hacer stickers con sonido para WhatsApp utilizando un link de video o archivos de tu celular, con recorte de tiempo, encuadre 1:1 y envío directo a tu chat Notas personales.
 
-*(También disponible en **itch.io** y en [ivanmy-dev.github.io](https://ivanmy-dev.github.io). Descarga la app únicamente desde estos canales oficiales; los APK oficiales cuentan con firma digital propia del autor y actualizaciones automáticas verificadas dentro de la app.)*
+## Descargar APK
 
-## Características
-- **Vinculación directa por código:** conecta tu cuenta mediante código numérico de 8 dígitos sobre sesión persistente de WhatsApp Web, sin necesidad de computador.
-- **Múltiples fuentes:** análisis directo de enlaces compatibles, convertidor web integrado y selector local (**Examinar**) para videos o fotos del teléfono.
-- **Edición en pantalla:**
-  - Línea de tiempo unificada con delimitantes de inicio/fin (hasta 60 s) y aguja de reproducción independiente.
-  - Encuadre interactivo `1:1` (arrastrable/redimensionable) o ajuste centrado con fondo transparente.
-  - Opciones en **Personalizar**: silenciar audio del video, agregar audio externo, sticker sin sonido, imagen fija con sonido o envío automático.
-- **Limpieza automática:** los archivos temporales de trabajo y descargas del convertidor se eliminan al terminar o al vaciar caché.
-- **Actualizaciones oficiales:** si hay una nueva versión oficial disponible, la app te avisará al iniciar para descargar e instalar la actualización conservando tu WhatsApp vinculado.
+[Descargar última versión](https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/latest)
+
+Distribución oficial únicamente por [GitHub](https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/latest), [itch.io](https://ivanmy.itch.io) y [mi portafolio](https://ivanmy-dev.github.io).
+
+## Qué incluye la aplicación
+
+- Vinculación por código numérico directamente desde WhatsApp Web dentro de la app, sin usar computador. Si tu teléfono ya estaba conectado, valida la sesión con barra de carga centrada y avanza rápido; si aún no lo vinculas, abre de inmediato la pantalla para ingresar tu número.
+- Compatibilidad con links de YouTube, Instagram, Facebook, X y TikTok, además de videos o fotos guardados en tu celular mediante Examinar.
+- Convertidor integrado para enlaces de Instagram, TikTok o Facebook que captura el video y lo pasa directo al editor sin dejar basura en la galería.
+- Flujo ordenado en dos pasos: el Paso 1 para pegar el enlace o elegir archivo inicia abierto, mientras que el Paso 2 de vista previa y edición inicia cerrado y se abre automáticamente cuando cargas un video o foto.
+- Línea de tiempo de hasta 60 segundos con controles de inicio, final y reproducción independiente, junto con encuadre 1:1 movible sobre la vista previa o ajuste centrado con fondo transparente.
+- Opciones en Personalizar para silenciar el sonido del video, agregar un audio distinto desde tu celular, crear un sticker sin sonido, usar una imagen fija con audio, editar paquete y autor, o activar el envío automático.
+- Limpieza automática de archivos temporales al terminar cada sticker y verificador de actualizaciones oficiales al abrir la app para descargar nuevas versiones sin perder tu vinculación.
 
 ---
-© 2026 IvànMY • Todos los derechos reservados. Uso gratuito; no se autoriza redistribuir versiones modificadas ni suplantar la aplicación oficial.
+
+<a id="en"></a>
+
+# Stickers con Sonido by IvànMY
+
+An Android application created by IvànMY to make WhatsApp stickers with sound from video links or files stored on your phone, including time trimming, 1:1 framing, and direct sending to your personal notes chat.
+
+## Download APK
+
+[Download latest release](https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/latest)
+
+Official distribution only through [GitHub](https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/latest), [itch.io](https://ivanmy.itch.io), and [my portfolio](https://ivanmy-dev.github.io). The app interface is in Spanish.
+
+## Features
+
+- Direct phone-code linking to WhatsApp inside the app without needing a computer. Previously linked devices show a centered progress bar while reconnecting; unlinked devices go straight to the phone number form.
+- Works with video links from YouTube, Instagram, Facebook, X, and TikTok, as well as local videos or images picked from your phone.
+- Built-in web converter for Instagram, TikTok, and Facebook links that passes the downloaded clip straight to the editor.
+- Clean two-step workflow: Step 1 for pasting a link or choosing a file starts open, while Step 2 for preview and editing stays closed until a video or photo is loaded.
+- Timeline trimming up to 60 seconds with independent playback scrubbing, movable 1:1 framing over the video preview, or centered fit with transparent background.
+- Extra customization options to mute the original video audio, add an external audio track, make silent stickers, pair a still image with sound, edit pack and author names, or enable auto-send.
+- Automatic cleanup of temporary files after creating a sticker, plus built-in startup checks for official GitHub updates without losing your linked WhatsApp session.
+
+---
+
+© 2026 IvànMY · Todos los derechos reservados · Uso gratuito. No se autoriza redistribuir versiones modificadas ni suplantar la aplicación oficial.
