@@ -6,27 +6,55 @@
     android:background="@color/ivan_bg_main"
     android:orientation="vertical">
 
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabLayout"
+    <LinearLayout
+        android:id="@+id/topHeaderBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/ivan_bg_dark"
-        app:tabIndicatorColor="@color/ivan_text_main"
-        app:tabIndicatorHeight="3dp"
-        app:tabRippleColor="@color/ivan_ripple_light"
-        app:tabSelectedTextColor="@color/ivan_text_main"
-        app:tabTextColor="@color/ivan_text_muted">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <com.google.android.material.tabs.TabItem
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabLayout"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@color/ivan_bg_dark"
+            app:tabIndicatorColor="@color/ivan_text_main"
+            app:tabIndicatorHeight="3dp"
+            app:tabRippleColor="@color/ivan_ripple_light"
+            app:tabSelectedTextColor="@color/ivan_text_main"
+            app:tabTextColor="@color/ivan_text_muted">
+
+            <com.google.android.material.tabs.TabItem
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/tab_create_sticker" />
+
+            <com.google.android.material.tabs.TabItem
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/tab_converter" />
+        </com.google.android.material.tabs.TabLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnLanguagePicker"
+            style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Crear sticker" />
-
-        <com.google.android.material.tabs.TabItem
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Convertidor" />
-    </com.google.android.material.tabs.TabLayout>
+            android:layout_marginEnd="10dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="32dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="ES ▾"
+            android:textColor="@color/ivan_text_main"
+            android:textSize="11sp"
+            app:backgroundTint="@color/btn_outlined_bg"
+            app:rippleColor="@color/ivan_ripple_light"
+            app:strokeColor="@color/ivan_border" />
+    </LinearLayout>
 
     <View
         android:layout_width="match_parent"
@@ -65,7 +93,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Vista de respaldo • Cierra al terminar de vincular"
+                    android:text="@string/fallback_banner"
                     android:textColor="@color/ivan_text_muted"
                     android:textSize="12sp" />
 
@@ -76,7 +104,7 @@
                     android:layout_height="wrap_content"
                     android:minHeight="34dp"
                     android:paddingHorizontal="12dp"
-                    android:text="Ocultar"
+                    android:text="@string/btn_hide"
                     android:textColor="@color/ivan_text_main"
                     android:textSize="12sp"
                     app:backgroundTint="@color/btn_outlined_bg"
@@ -144,7 +172,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center"
-                            android:text="Debes actualizar la app para continuar"
+                            android:text="@string/update_required_msg"
                             android:textColor="@color/ivan_text_main"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -160,57 +188,12 @@
                             android:textSize="12sp"
                             android:visibility="gone" />
 
-                        <LinearLayout
-                            android:id="@+id/updateDownloadProgressContainer"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:orientation="vertical"
-                            android:visibility="gone">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:id="@+id/tvUpdateDownloadStatus"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Descargando actualización..."
-                                    android:textColor="@color/ivan_text_muted"
-                                    android:textSize="12sp" />
-
-                                <TextView
-                                    android:id="@+id/tvUpdateDownloadPercent"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="0%"
-                                    android:textColor="@color/ivan_accent"
-                                    android:textSize="12sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <com.google.android.material.progressindicator.LinearProgressIndicator
-                                android:id="@+id/pbAppUpdate"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:max="100"
-                                android:progress="0"
-                                app:indicatorColor="@color/ivan_text_main"
-                                app:trackColor="@color/ivan_bg_surface"
-                                app:trackCornerRadius="4dp"
-                                app:trackThickness="5dp" />
-                        </LinearLayout>
-
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnUpdateAppNow"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="14dp"
-                            android:text="Actualizar app"
+                            android:text="@string/btn_update_app"
                             android:textColor="@color/btn_pastel_text"
                             app:backgroundTint="@color/btn_pastel_bg"
                             app:rippleColor="@color/ivan_ripple_dark" />
@@ -282,7 +265,7 @@
                                 android:minHeight="32dp"
                                 android:minWidth="0dp"
                                 android:paddingHorizontal="10dp"
-                                android:text="Reintentar"
+                                android:text="@string/btn_retry"
                                 android:textColor="@color/ivan_text_muted"
                                 android:textSize="11sp"
                                 android:visibility="visible"
@@ -301,7 +284,7 @@
                                 android:minHeight="30dp"
                                 android:minWidth="0dp"
                                 android:paddingHorizontal="9dp"
-                                android:text="Recargar"
+                                android:text="@string/btn_reload"
                                 android:textColor="@color/ivan_text_muted"
                                 android:textSize="11sp"
                                 android:visibility="gone"
@@ -320,7 +303,7 @@
                                 android:minHeight="30dp"
                                 android:minWidth="0dp"
                                 android:paddingHorizontal="9dp"
-                                android:text="Desvincular"
+                                android:text="@string/btn_unlink"
                                 android:textColor="@color/ivan_danger_text"
                                 android:textSize="11sp"
                                 android:visibility="gone"
@@ -355,7 +338,7 @@
                             <TextView
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="Ingresa tu número con código de país, con o sin +, de cualquier país para recibir un código de 8 letras y pegarlo en WhatsApp → Dispositivos vinculados:"
+                                android:text="@string/wa_pairing_instructions"
                                 android:textColor="@color/ivan_text_muted"
                                 android:textSize="12sp" />
 
@@ -366,12 +349,27 @@
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal">
 
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnCountryCode"
+                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="8dp"
+                                    android:minHeight="52dp"
+                                    android:minWidth="0dp"
+                                    android:paddingHorizontal="10dp"
+                                    android:text="🇨🇱 +56 ▾"
+                                    android:textColor="@color/ivan_text_main"
+                                    android:textSize="13sp"
+                                    app:backgroundTint="@color/btn_outlined_bg"
+                                    app:rippleColor="@color/ivan_ripple_light"
+                                    app:strokeColor="@color/ivan_border_active" />
+
                                 <com.google.android.material.textfield.TextInputLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginEnd="8dp"
                                     android:layout_weight="1"
-                                    android:hint="Ej: +56912345678"
+                                    android:hint="@string/hint_phone_number"
                                     app:boxBackgroundColor="@color/ivan_bg_surface"
                                     app:boxStrokeColor="@color/ivan_border_active"
                                     app:hintTextColor="@color/ivan_text_muted">
@@ -384,16 +382,17 @@
                                         android:maxLines="1"
                                         android:textColor="@color/ivan_text_main" />
                                 </com.google.android.material.textfield.TextInputLayout>
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnGetPairingCode"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="Código"
-                                    android:textColor="@color/btn_pastel_text"
-                                    app:backgroundTint="@color/btn_pastel_bg"
-                                    app:rippleColor="@color/ivan_ripple_dark" />
                             </LinearLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnGetPairingCode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/btn_get_pairing_code"
+                                android:textColor="@color/btn_pastel_text"
+                                app:backgroundTint="@color/btn_pastel_bg"
+                                app:rippleColor="@color/ivan_ripple_dark" />
 
                             <LinearLayout
                                 android:id="@+id/pairingCodeBox"
@@ -421,7 +420,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="6dp"
-                                    android:text="Copiar código y abrir WhatsApp"
+                                    android:text="@string/btn_copy_and_open_wa"
                                     android:textColor="@color/btn_pastel_text"
                                     app:backgroundTint="@color/btn_pastel_bg"
                                     app:rippleColor="@color/ivan_ripple_dark" />
@@ -441,7 +440,7 @@
                                     android:id="@+id/tvPairingErrorTitle"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="No se pudo vincular todavía"
+                                    android:text="@string/pairing_error_title"
                                     android:textColor="@color/ivan_text_main"
                                     android:textSize="13sp"
                                     android:textStyle="bold" />
@@ -467,7 +466,7 @@
                                     style="@style/Widget.Material3.Button.TextButton"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Reintentar conexión"
+                                    android:text="@string/btn_retry_connection"
                                     android:textColor="@color/ivan_text_muted" />
 
                                 <com.google.android.material.button.MaterialButton
@@ -475,7 +474,7 @@
                                     style="@style/Widget.Material3.Button.TextButton"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Vista respaldo"
+                                    android:text="@string/btn_backup_view"
                                     android:textColor="@color/ivan_text_muted" />
                             </LinearLayout>
                         </LinearLayout>
@@ -499,7 +498,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:padding="14dp"
-                        android:text="Conecta tu WhatsApp arriba primero. Apenas quede vinculado se habilitarán el creador de stickers y el convertidor para que no pierdas tu edición."
+                        android:text="@string/wa_required_notice"
                         android:textColor="@color/ivan_text_muted"
                         android:textSize="13sp" />
                 </com.google.android.material.card.MaterialCardView>
@@ -534,7 +533,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="1. Crear sticker"
+                                android:text="@string/step1_title"
                                 android:textColor="@color/ivan_text_main"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
@@ -546,7 +545,7 @@
                                 android:layout_height="wrap_content"
                                 android:minHeight="34dp"
                                 android:paddingHorizontal="12dp"
-                                android:text="Ocultar"
+                                android:text="@string/btn_hide"
                                 android:textColor="@color/ivan_text_main"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/btn_outlined_bg"
@@ -564,7 +563,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="YouTube, Instagram, Facebook, X o TikTok."
+                            android:text="@string/supported_platforms"
                             android:textColor="@color/ivan_text_subtle"
                             android:textSize="12sp" />
 
@@ -572,7 +571,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:hint="Pega el link del video"
+                            android:hint="@string/hint_paste_url"
                             app:boxBackgroundColor="@color/ivan_bg_surface"
                             app:boxStrokeColor="@color/ivan_border_active"
                             app:hintTextColor="@color/ivan_text_muted">
@@ -599,7 +598,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="8dp"
-                                android:text="Pegar"
+                                android:text="@string/btn_paste"
                                 android:textColor="@color/ivan_text_main"
                                 app:backgroundTint="@color/btn_outlined_bg"
                                 app:rippleColor="@color/ivan_ripple_light"
@@ -610,7 +609,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Analizar link"
+                                android:text="@string/btn_analyze_url"
                                 android:textColor="@color/btn_pastel_text"
                                 app:backgroundTint="@color/btn_pastel_bg"
                                 app:rippleColor="@color/ivan_ripple_dark" />
@@ -635,7 +634,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Analizando link..."
+                                    android:text="@string/analyzing_default"
                                     android:textColor="@color/ivan_text_muted"
                                     android:textSize="12sp" />
 
@@ -666,7 +665,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Para hacerlo de un video o foto que tienes guardado en el celular, pincha aquí:"
+                            android:text="@string/local_media_hint"
                             android:textColor="@color/ivan_text_subtle"
                             android:textSize="12sp" />
 
@@ -676,7 +675,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Examinar"
+                            android:text="@string/btn_browse"
                             android:textColor="@color/ivan_text_main"
                             app:backgroundTint="@color/btn_tonal_bg"
                             app:rippleColor="@color/ivan_ripple_light" />
@@ -686,7 +685,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Sin fuente seleccionada"
+                            android:text="@string/no_source_selected"
                             android:textColor="@color/ivan_text_subtle"
                             android:textSize="12sp" />
                         </LinearLayout>
@@ -723,7 +722,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="2. Vista previa y edición de sticker"
+                                android:text="@string/step2_title"
                                 android:textColor="@color/ivan_text_main"
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
@@ -733,9 +732,10 @@
                                 style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
+                                android:enabled="false"
                                 android:minHeight="34dp"
                                 android:paddingHorizontal="12dp"
-                                android:text="Abrir"
+                                android:text="@string/btn_open"
                                 android:textColor="@color/ivan_text_main"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/btn_outlined_bg"
@@ -748,7 +748,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:text="Analiza un link o elige un video/foto arriba para editar aquí."
+                            android:text="@string/step2_collapsed_empty"
                             android:textColor="@color/ivan_text_subtle"
                             android:textSize="12sp"
                             android:visibility="visible" />
@@ -820,7 +820,7 @@
                                     android:layout_height="wrap_content"
                                     android:minHeight="30dp"
                                     android:paddingHorizontal="6dp"
-                                    android:text="Fijar inicio aquí"
+                                    android:text="@string/btn_set_start"
                                     android:textColor="@color/ivan_text_main"
                                     android:textSize="11sp"
                                     app:rippleColor="@color/ivan_ripple_light" />
@@ -832,7 +832,7 @@
                                     android:layout_height="wrap_content"
                                     android:minHeight="30dp"
                                     android:paddingHorizontal="6dp"
-                                    android:text="Fijar final aquí"
+                                    android:text="@string/btn_set_end"
                                     android:textColor="@color/ivan_text_main"
                                     android:textSize="11sp"
                                     app:rippleColor="@color/ivan_ripple_light" />
@@ -856,7 +856,7 @@
                                     style="@style/Widget.Material3.Button.TonalButton"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Reproducir"
+                                    android:text="@string/btn_play"
                                     android:textColor="@color/ivan_text_main"
                                     app:backgroundTint="@color/btn_tonal_bg"
                                     app:rippleColor="@color/ivan_ripple_light" />
@@ -891,7 +891,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Tiempo"
+                                android:text="@string/tab_time"
                                 android:textColor="@color/btn_outlined_text"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/btn_outlined_bg"
@@ -904,7 +904,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Encuadre 1:1"
+                                android:text="@string/tab_crop"
                                 android:textColor="@color/btn_outlined_text"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/btn_outlined_bg"
@@ -925,7 +925,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginEnd="8dp"
                                 android:layout_weight="1"
-                                android:hint="Inicio en seg"
+                                android:text="@string/hint_start_sec"
                                 app:boxBackgroundColor="@color/ivan_bg_surface"
                                 app:boxStrokeColor="@color/ivan_border_active"
                                 app:hintTextColor="@color/ivan_text_muted">
@@ -943,7 +943,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:hint="Duración máx. 60 seg"
+                                android:hint="@string/hint_duration_sec"
                                 app:boxBackgroundColor="@color/ivan_bg_surface"
                                 app:boxStrokeColor="@color/ivan_border_active"
                                 app:hintTextColor="@color/ivan_text_muted">
@@ -981,7 +981,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Ajustar al centro"
+                                    android:text="@string/btn_fit_center"
                                     android:textColor="@color/btn_outlined_text"
                                     app:backgroundTint="@color/btn_outlined_bg"
                                     app:rippleColor="@color/ivan_ripple_light"
@@ -993,7 +993,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Encuadre 1:1"
+                                    android:text="@string/tab_crop"
                                     android:textColor="@color/btn_outlined_text"
                                     app:backgroundTint="@color/btn_outlined_bg"
                                     app:rippleColor="@color/ivan_ripple_light"
@@ -1012,7 +1012,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="En 'Encuadre 1:1', arrastra el cuadro o sus esquinas sobre el video."
+                                    android:text="@string/crop_hint"
                                     android:textColor="@color/ivan_text_subtle"
                                     android:textSize="11sp" />
 
@@ -1022,7 +1022,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:minHeight="32dp"
-                                    android:text="Centrar 1:1"
+                                    android:text="@string/btn_center_crop"
                                     android:textColor="@color/ivan_text_main"
                                     android:textSize="12sp"
                                     app:rippleColor="@color/ivan_ripple_light" />
@@ -1035,7 +1035,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Personalizar ▾"
+                            android:text="@string/btn_customize_closed"
                             android:textColor="@color/ivan_text_main"
                             app:backgroundTint="@color/btn_outlined_bg"
                             app:rippleColor="@color/ivan_ripple_light"
@@ -1056,7 +1056,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="false"
-                                android:text="Silenciar audio del video"
+                                android:text="@string/sw_mute_video"
                                 android:textColor="@color/ivan_text_main"
                                 app:thumbTint="@color/switch_thumb_tint"
                                 app:trackTint="@color/switch_track_tint" />
@@ -1067,7 +1067,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="Agregar audio externo"
+                                android:text="@string/btn_pick_audio"
                                 android:textColor="@color/ivan_text_main"
                                 app:backgroundTint="@color/btn_outlined_bg"
                                 app:rippleColor="@color/ivan_ripple_light"
@@ -1090,7 +1090,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Audio externo activo • reemplaza al del video"
+                                    android:text="@string/extra_audio_active"
                                     android:textColor="@color/ivan_text_main"
                                     android:textSize="12sp"
                                     android:textStyle="bold" />
@@ -1101,7 +1101,7 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:minHeight="32dp"
-                                    android:text="Quitar"
+                                    android:text="@string/btn_remove"
                                     android:textColor="@color/ivan_text_muted"
                                     android:textSize="11sp"
                                     app:rippleColor="@color/ivan_ripple_light" />
@@ -1113,7 +1113,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:checked="false"
-                                android:text="Sticker sin sonido"
+                                android:text="@string/sw_silent_sticker"
                                 android:textColor="@color/ivan_text_muted"
                                 app:thumbTint="@color/switch_thumb_tint"
                                 app:trackTint="@color/switch_track_tint" />
@@ -1123,7 +1123,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Usar imagen fija con sonido"
+                                android:text="@string/sw_still_image"
                                 android:textColor="@color/ivan_text_muted"
                                 app:thumbTint="@color/switch_thumb_tint"
                                 app:trackTint="@color/switch_track_tint" />
@@ -1133,7 +1133,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:checked="false"
-                                android:text="Enviar automáticamente a WhatsApp al crear"
+                                android:text="@string/sw_auto_send"
                                 android:textColor="@color/ivan_text_muted"
                                 app:thumbTint="@color/switch_thumb_tint"
                                 app:trackTint="@color/switch_track_tint" />
@@ -1149,7 +1149,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_marginEnd="8dp"
                                     android:layout_weight="1"
-                                    android:hint="Paquete"
+                                    android:hint="@string/hint_pack_name"
                                     app:boxBackgroundColor="@color/ivan_bg_card"
                                     app:boxStrokeColor="@color/ivan_border_active"
                                     app:hintTextColor="@color/ivan_text_muted">
@@ -1166,7 +1166,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:hint="Autor"
+                                    android:hint="@string/hint_author_name"
                                     app:boxBackgroundColor="@color/ivan_bg_card"
                                     app:boxStrokeColor="@color/ivan_border_active"
                                     app:hintTextColor="@color/ivan_text_muted">
@@ -1186,7 +1186,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
-                            android:text="Crear sticker"
+                            android:text="@string/btn_generate_sticker"
                             android:textColor="@color/btn_pastel_text"
                             app:backgroundTint="@color/btn_pastel_bg"
                             app:rippleColor="@color/ivan_ripple_dark" />
@@ -1210,7 +1210,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="Procesando..."
+                                    android:text="@string/processing_default"
                                     android:textColor="@color/ivan_text_muted"
                                     android:textSize="12sp" />
 
@@ -1263,7 +1263,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="3. Sticker creado"
+                            android:text="@string/step3_title"
                             android:textColor="@color/ivan_text_main"
                             android:textSize="15sp"
                             android:textStyle="bold" />
@@ -1274,7 +1274,7 @@
                             android:layout_height="170dp"
                             android:layout_marginTop="10dp"
                             android:background="@color/ivan_bg_surface"
-                            android:contentDescription="Vista previa del sticker"
+                            android:contentDescription="@string/desc_sticker_preview"
                             android:scaleType="fitCenter" />
 
                         <TextView
@@ -1292,7 +1292,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Reproducir sticker"
+                            android:text="@string/btn_play_sticker"
                             android:textColor="@color/ivan_text_main"
                             app:backgroundTint="@color/btn_outlined_bg"
                             app:rippleColor="@color/ivan_ripple_light"
@@ -1303,7 +1303,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
-                            android:text="Enviar a mi WhatsApp"
+                            android:text="@string/btn_send_whatsapp"
                             android:textColor="@color/btn_pastel_text"
                             app:backgroundTint="@color/btn_pastel_bg"
                             app:rippleColor="@color/ivan_ripple_dark" />
@@ -1330,7 +1330,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:gravity="center"
-                                android:text="Se envió el sticker correctamente.\nBúscalo en tu chat propio."
+                                android:text="@string/send_success_msg"
                                 android:textColor="@color/ivan_text_main"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
@@ -1360,7 +1360,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Los videos que se descargan por el convertidor después de crear el sticker se borran automáticamente."
+                            android:text="@string/cache_auto_clean_info"
                             android:textColor="@color/ivan_text_subtle"
                             android:textSize="11sp" />
 
@@ -1391,7 +1391,7 @@
                                 android:minHeight="38dp"
                                 android:paddingHorizontal="10dp"
                                 android:singleLine="true"
-                                android:text="Vaciar archivos temporales"
+                                android:text="@string/btn_clean_cache"
                                 android:textColor="@color/ivan_text_main"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/btn_outlined_bg"
@@ -1407,7 +1407,7 @@
                                 android:minHeight="38dp"
                                 android:paddingHorizontal="12dp"
                                 android:singleLine="true"
-                                android:text="Actualizar"
+                                android:text="@string/btn_update"
                                 android:textColor="@color/ivan_text_main"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/btn_outlined_bg"
@@ -1459,7 +1459,7 @@
                                 android:layout_height="wrap_content"
                                 android:minHeight="34dp"
                                 android:paddingHorizontal="12dp"
-                                android:text="Ver"
+                                android:text="@string/btn_view"
                                 android:textColor="@color/ivan_text_main"
                                 android:textSize="12sp"
                                 app:backgroundTint="@color/btn_outlined_bg"
@@ -1487,7 +1487,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:fontFamily="monospace"
-                                    android:text="Sin eventos todavía."
+                                    android:text="@string/debug_empty"
                                     android:textColor="@color/ivan_text_main"
                                     android:textIsSelectable="true"
                                     android:textSize="11sp" />
@@ -1506,7 +1506,7 @@
                                     android:layout_marginEnd="6dp"
                                     android:layout_weight="1"
                                     android:backgroundTint="@color/ivan_bg_surface"
-                                    android:text="Copiar errores"
+                                    android:text="@string/btn_copy_errors"
                                     android:textColor="@color/ivan_text_main" />
 
                                 <com.google.android.material.button.MaterialButton
@@ -1514,7 +1514,7 @@
                                     style="@style/Widget.Material3.Button.TextButton"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Limpiar"
+                                    android:text="@string/btn_clear"
                                     android:textColor="@color/ivan_text_muted" />
                             </LinearLayout>
                         </LinearLayout>
@@ -1542,7 +1542,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:gravity="center"
-                    android:text="IvànMY © 2026 • Todos los derechos reservados"
+                    android:text="@string/footer_copyright"
                     android:textColor="@color/ivan_text_subtle"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -1566,7 +1566,7 @@
                 android:background="@color/ivan_bg_card"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="8dp"
-                android:text="• Con el link pegado presiona Descargar\n• Espera a que cargue el video\n• Presiona el nuevo botón Descargar"
+                android:text="@string/converter_steps_text"
                 android:textColor="@color/ivan_text_main"
                 android:textSize="12sp" />
 
@@ -1590,7 +1590,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
-                        android:text="Pegar link"
+                        android:text="@string/btn_paste_link"
                         android:textColor="@color/btn_pastel_text"
                         android:textSize="12sp"
                         app:backgroundTint="@color/btn_pastel_bg"
@@ -1602,7 +1602,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
-                        android:text="Usar video"
+                        android:text="@string/btn_use_video"
                         android:textColor="@color/ivan_text_main"
                         android:textSize="12sp"
                         app:backgroundTint="@color/btn_outlined_bg"
@@ -1701,7 +1701,7 @@
                 android:gravity="center"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="10dp"
-                android:text="Después de crear el sticker este video descargado se borra automáticamente."
+                android:text="@string/converter_footer_info"
                 android:textColor="@color/ivan_text_subtle"
                 android:textSize="11sp" />
         </LinearLayout>

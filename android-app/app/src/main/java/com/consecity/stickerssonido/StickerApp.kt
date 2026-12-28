@@ -2,6 +2,7 @@ package com.consecity.stickerssonido
 
 import android.app.Application
 import android.util.Log
+import com.consecity.stickerssonido.i18n.AppLocaleManager
 import com.consecity.stickerssonido.media.TempWorkDir
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -26,6 +27,7 @@ class StickerApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLocaleManager.applySavedLocale(this)
         TempWorkDir.purgeAll(this)
 
         appScope.launch {

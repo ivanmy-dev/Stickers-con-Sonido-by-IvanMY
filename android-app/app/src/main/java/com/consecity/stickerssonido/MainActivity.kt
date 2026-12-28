@@ -30,9 +30,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.consecity.stickerssonido.databinding.ActivityMainBinding
 import com.consecity.stickerssonido.debug.AppErrorLog
+import com.consecity.stickerssonido.i18n.AppLocaleManager
 import com.consecity.stickerssonido.media.ConverterWebViewController
 import com.consecity.stickerssonido.media.InstagramExtractor
 import com.consecity.stickerssonido.media.LocalKind
@@ -42,6 +44,8 @@ import com.consecity.stickerssonido.media.TempWorkDir
 import com.consecity.stickerssonido.sticker.FitMode
 import com.consecity.stickerssonido.sticker.StickerConverter
 import com.consecity.stickerssonido.sticker.StickerResult
+import com.consecity.stickerssonido.ui.CountryCodePicker
+import com.consecity.stickerssonido.ui.CountryDialCode
 import com.consecity.stickerssonido.update.AppReleaseInfo
 import com.consecity.stickerssonido.update.AppUpdater
 import com.consecity.stickerssonido.update.UpdateCheckResult
@@ -86,10 +90,13 @@ class MainActivity : AppCompatActivity() {
     private var wasPreviouslyLinked: Boolean = false
     private var waLoadingDotsStep: Int = 1
     private var isWaLoadingDotsRunning: Boolean = false
-    private var pendingInstallApk: File? = null
+    private var selectedCountry: CountryDialCode = CountryCodePicker.DEFAULT_CHILE
     private var updateCheckStarted: Boolean = false
     private var requiredUpdateRelease: AppReleaseInfo? = null
     private var isUpdateRequiredBlocking: Boolean = false
+    private var converterTabUnlocked: Boolean = false
+    private var editorUnlocked: Boolean = false
+    private var activeConverterUrl: String? = null
 
     private var sourceDurationSec: Double = 0.0
     private var isSourcePreviewPrepared: Boolean = false
@@ -123,7 +130,7 @@ class MainActivity : AppCompatActivity() {
                 previewHandler.postDelayed(this, 60L)
             } else {
                 userWantsPreviewPlaying = false
-                binding.btnPreviewPlayPause.text = "Reproducir"
+                binding.btnPreviewPlayPause.text = getString(R.string.btn_play)
             }
         }
     }
@@ -132,7 +139,7 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (!isWaLoadingDotsRunning) return
             waLoadingDotsStep = (waLoadingDotsStep % 3) + 1
-            binding.tvWaStatus.text = "Cargando" + ".".repeat(waLoadingDotsStep)
+            binding.tvWaStatus.text = getString(R.string.wa_status_loading_prefix) + ".".repeat(waLoadingDotsStep)
             previewHandler.postDelayed(this, 450L)
         }
     }
@@ -141,7 +148,7 @@ class MainActivity : AppCompatActivity() {
         if (isWaLoadingDotsRunning) return
         isWaLoadingDotsRunning = true
         waLoadingDotsStep = 1
-        binding.tvWaStatus.text = "Cargando."
+        binding.tvWaStatus.text = getString(R.string.wa_status_loading_prefix) + "."
         previewHandler.removeCallbacks(waLoadingDotsRunnable)
         previewHandler.postDelayed(waLoadingDotsRunnable, 450L)
     }
@@ -160,10 +167,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppLocaleManager.applySavedLocale(this)
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        binding.btnLanguagePicker.text = "${AppLocaleManager.currentOption(this).shortCode} ▾"
+        binding.btnLanguagePicker.setOnClickListener {
+            AppLocaleManager.showLanguageDialog(this)
+        }
         setupSystemBarsInsets()
 
         waBridge = WhatsAppWebViewBridge(this)
@@ -190,12 +202,12 @@ class MainActivity : AppCompatActivity() {
 
         setupTabs()
         binding.tabLayout.getTabAt(1)?.view?.visibility = View.GONE
-        AppUpdater.cleanupOldUpdates(this)
+        binding.btnCountryCode.text = selectedCountry.buttonLabel()
         setupActions()
         setupUnifiedTimeline()
         setupCropControls()
         setSourceExpanded(true)
-        setEditorExpanded(false)
+        setEditorUnlocked(false)
         observeWaState()
         observeDebugLog()
         refreshCacheInfo()
@@ -231,11 +243,11 @@ class MainActivity : AppCompatActivity() {
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            binding.tabLayout.setPadding(
-                binding.tabLayout.paddingLeft,
+            binding.topHeaderBar.setPadding(
+                binding.topHeaderBar.paddingLeft,
                 bars.top,
-                binding.tabLayout.paddingRight,
-                binding.tabLayout.paddingBottom
+                binding.topHeaderBar.paddingRight,
+                binding.topHeaderBar.paddingBottom
             )
             binding.mainScroll.setPadding(
                 binding.mainScroll.paddingLeft,
@@ -270,8 +282,10 @@ class MainActivity : AppCompatActivity() {
             override fun onTabSelected(tab: TabLayout.Tab?) {
                 hideKeyboard()
                 val showConverter = tab?.position == 1
-                if (showConverter && !waBridge.connectionState.value.isReady) {
-                    toast("Primero vincula tu WhatsApp arriba")
+                if (showConverter && (!waBridge.connectionState.value.isReady || !converterTabUnlocked)) {
+                    if (!waBridge.connectionState.value.isReady) {
+                        toast(getString(R.string.toast_link_wa_first))
+                    }
                     binding.tabLayout.getTabAt(0)?.select()
                     return
                 }
@@ -331,11 +345,6 @@ class MainActivity : AppCompatActivity() {
                 startWaLoadingDots()
             }
         }
-        val pendingApk = pendingInstallApk
-        if (pendingApk != null && pendingApk.exists() && AppUpdater.canRequestPackageInstalls(this)) {
-            pendingInstallApk = null
-            AppUpdater.launchApkInstaller(this, pendingApk)
-        }
     }
 
     override fun onPause() {
@@ -360,6 +369,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupActions() {
+        binding.btnCountryCode.setOnClickListener {
+            CountryCodePicker.showPickerDialog(this) { chosen ->
+                selectedCountry = chosen
+                binding.btnCountryCode.text = chosen.buttonLabel()
+            }
+        }
         binding.btnGetPairingCode.setOnClickListener { requestPairingCode() }
         binding.btnCopyAndOpenWa.setOnClickListener { copyCodeAndOpenWhatsApp() }
         binding.btnOpenFallback.setOnClickListener { setFallbackVisible(true) }
@@ -375,30 +390,34 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnWaReloadVerifying.setOnClickListener {
             waBridge.reload(binding.waWebView)
-            toast("Cargando...")
+            toast(getString(R.string.wa_status_loading_prefix) + "...")
         }
 
         binding.btnWaReloadConnected.setOnClickListener {
             waBridge.reload(binding.waWebView)
-            toast("Recargando sesión de WhatsApp...")
+            toast(getString(R.string.toast_reloading_wa))
         }
 
         binding.btnWaLogout.setOnClickListener {
             val dlg = AlertDialog.Builder(this)
-                .setTitle("Confirmar desvinculación")
-                .setMessage("¿Seguro que quieres desvincular tu WhatsApp de esta app?")
-                .setPositiveButton("Confirmar desvinculación") { _, _ ->
+                .setTitle(getString(R.string.dialog_unlink_title))
+                .setMessage(getString(R.string.dialog_unlink_msg))
+                .setPositiveButton(getString(R.string.dialog_unlink_confirm)) { _, _ ->
                     currentPairingCode = null
                     binding.pairingCodeBox.visibility = View.GONE
                     binding.pairingErrorBox.visibility = View.GONE
                     binding.waWebView.keepVisibleInBackground = false
                     wasPreviouslyLinked = false
-                    setEditorExpanded(false)
+                    activeConverterUrl = null
+                    remoteInfo = null
+                    localVisualUri = null
+                    setConverterTabUnlocked(false)
+                    setEditorUnlocked(false)
                     getSharedPreferences("wa_link_prefs", MODE_PRIVATE)
                         .edit().putBoolean("was_linked", false).apply()
                     waBridge.clearSession(binding.waWebView)
                 }
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(getString(R.string.btn_cancel), null)
                 .show()
             dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(
                 ContextCompat.getColor(this, R.color.ivan_danger_text)
@@ -408,7 +427,23 @@ class MainActivity : AppCompatActivity() {
         binding.btnToggleCustomize.setOnClickListener {
             val open = binding.customizePanel.visibility != View.VISIBLE
             binding.customizePanel.visibility = if (open) View.VISIBLE else View.GONE
-            binding.btnToggleCustomize.text = if (open) "Personalizar ▴" else "Personalizar ▾"
+            binding.btnToggleCustomize.text = getString(
+                if (open) R.string.btn_customize_open else R.string.btn_customize_closed
+            )
+        }
+
+        binding.etUrl.doAfterTextChanged { editable ->
+            val extracted = MediaSourceManager.extractUrl(editable?.toString())
+            val matchesActiveFallback = extracted != null && activeConverterUrl != null &&
+                MediaSourceManager.normalizeUrl(extracted) == activeConverterUrl
+            val shouldUnlockConv = extracted != null && (MediaSourceManager.isInstagramUrl(extracted) || matchesActiveFallback)
+            if (!shouldUnlockConv && matchesActiveFallback.not()) {
+                activeConverterUrl = null
+            }
+            setConverterTabUnlocked(shouldUnlockConv)
+
+            val hasAnySource = extracted != null || localVisualUri != null || remoteInfo != null
+            setEditorUnlocked(hasAnySource, expandOnUnlock = extracted != null)
         }
 
         binding.etUrl.setOnEditorActionListener { _, actionId, _ ->
@@ -427,7 +462,7 @@ class MainActivity : AppCompatActivity() {
             val clipText = cb.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()
             val url = MediaSourceManager.extractUrl(clipText) ?: clipText.orEmpty()
             if (url.isBlank()) {
-                toast("El portapapeles está vacío")
+                toast(getString(R.string.toast_clipboard_empty))
             } else {
                 binding.etUrl.setText(url)
             }
@@ -437,7 +472,7 @@ class MainActivity : AppCompatActivity() {
             hideKeyboard()
             val url = MediaSourceManager.extractUrl(binding.etUrl.text?.toString())
             if (url == null) {
-                toast("Ingresa un link válido (YouTube, Instagram, TikTok, etc.)")
+                toast(getString(R.string.toast_invalid_url))
                 return@setOnClickListener
             }
             probeRemoteUrl(url)
@@ -456,7 +491,7 @@ class MainActivity : AppCompatActivity() {
             binding.extraAudioRow.visibility = View.GONE
             binding.swMuteVideoOriginal.isChecked = false
             syncPreviewAudioVolume()
-            toast("Audio aparte quitado; se usará el sonido del video")
+            toast(getString(R.string.toast_extra_audio_removed))
         }
 
         binding.btnConvPaste.setOnClickListener {
@@ -490,7 +525,7 @@ class MainActivity : AppCompatActivity() {
             stopSourceVideoBeforePurge()
             TempWorkDir.purgeAll(this)
             refreshCacheInfo()
-            toast("Temporales eliminados")
+            toast(getString(R.string.toast_temp_cleared))
         }
 
         binding.swMuteVideoOriginal.setOnCheckedChangeListener { _, isChecked ->
@@ -510,7 +545,12 @@ class MainActivity : AppCompatActivity() {
         binding.btnUpdateExtractor.setOnClickListener { updateExtractor() }
         binding.btnUpdateAppNow.setOnClickListener {
             val rel = requiredUpdateRelease ?: return@setOnClickListener
-            startUpdateDownload(rel)
+            runCatching {
+                AppUpdater.openReleaseDownload(this, rel)
+                toast(getString(R.string.toast_opening_browser_update))
+            }.onFailure { err ->
+                toast(getString(R.string.toast_browser_error, err.message.orEmpty()))
+            }
         }
 
         binding.btnToggleDebugLog.setOnClickListener {
@@ -521,27 +561,29 @@ class MainActivity : AppCompatActivity() {
         binding.btnCopyDebugLog.setOnClickListener {
             val text = AppErrorLog.logText.value
             if (text.isBlank()) {
-                toast("No hay eventos registrados todavía")
+                toast(getString(R.string.toast_no_logs))
                 return@setOnClickListener
             }
             val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cb.setPrimaryClip(ClipData.newPlainText("Registro Stickers con Sonido", text))
-            toast("Registro copiado al portapapeles")
+            cb.setPrimaryClip(ClipData.newPlainText("Stickers con Sonido Log", text))
+            toast(getString(R.string.toast_logs_copied))
         }
 
         binding.btnClearDebugLog.setOnClickListener {
             AppErrorLog.clear()
             setDebugLogExpanded(false)
-            toast("Registro limpiado")
+            toast(getString(R.string.toast_logs_cleared))
         }
     }
 
     private fun openConverterTabForUrl(url: String?, bannerText: String? = null) {
         if (!url.isNullOrBlank()) {
             val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cb.setPrimaryClip(ClipData.newPlainText("Link de video", url))
+            cb.setPrimaryClip(ClipData.newPlainText("Video Link", url))
         }
-        binding.tvConverterBanner.text = bannerText ?: CONVERTER_STEPS_TEXT
+        activeConverterUrl = url?.let { MediaSourceManager.normalizeUrl(it) }
+        setConverterTabUnlocked(true)
+        binding.tvConverterBanner.text = bannerText ?: getString(R.string.converter_steps_text)
         binding.tabLayout.getTabAt(1)?.select()
         converterController.openForUrl(url)
     }
@@ -556,7 +598,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             isBusy = true
             setInputsEnabled(false)
-            setAnalyzeProgress(true, 60, "Procesando MP4 capturado...")
+            setAnalyzeProgress(true, 60, getString(R.string.status_processing_mp4))
             try {
                 stopSourceVideoBeforePurge()
                 TempWorkDir.purgePreview(this@MainActivity)
@@ -565,11 +607,11 @@ class MainActivity : AppCompatActivity() {
                     previewFile.writeBytes(bytes)
                 }
                 loadConverterPreviewFile(previewFile, sourceUrlLabel)
-                setAnalyzeProgress(true, 100, "MP4 listo para recortar")
+                setAnalyzeProgress(true, 100, getString(R.string.status_mp4_ready))
             } catch (e: Throwable) {
                 TempWorkDir.purgePreview(this@MainActivity)
                 AppErrorLog.e("Converter", "Error leyendo blob MP4 (${bytes.size} bytes)", e)
-                toast("No se pudo leer el video: ${e.message}")
+                toast(getString(R.string.toast_video_read_err, e.message.orEmpty()))
             } finally {
                 refreshCacheInfo()
                 isBusy = false
@@ -601,7 +643,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             isBusy = true
             setInputsEnabled(false)
-            setAnalyzeProgress(true, 15, "Descargando MP4 temporal del convertidor...")
+            setAnalyzeProgress(true, 15, getString(R.string.status_downloading_converter_mp4))
             var handedOffToBlob = false
             try {
                 stopSourceVideoBeforePurge()
@@ -615,7 +657,7 @@ class MainActivity : AppCompatActivity() {
                     try {
                         withContext(Dispatchers.IO) {
                             InstagramExtractor.downloadDirectMp4(candUrl, headers, previewFile) { pct, _ ->
-                                setAnalyzeProgress(true, pct.toInt().coerceIn(15, 95), "Bajando MP4...")
+                                setAnalyzeProgress(true, pct.toInt().coerceIn(15, 95), getString(R.string.status_downloading_mp4_short))
                             }
                         }
                         if (previewFile.exists() && previewFile.length() >= 1024L) {
@@ -658,7 +700,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 loadConverterPreviewFile(previewFile, sourceUrlLabel)
-                setAnalyzeProgress(true, 100, "MP4 listo para recortar")
+                setAnalyzeProgress(true, 100, getString(R.string.status_mp4_ready))
             } catch (e: Throwable) {
                 TempWorkDir.purgePreview(this@MainActivity)
                 AppErrorLog.e(
@@ -666,7 +708,7 @@ class MainActivity : AppCompatActivity() {
                     "Falló captureMp4FromConverterUrl (candidatos=${httpCandidates.size}, url=${mp4Url.take(140)})",
                     e
                 )
-                toast("No se pudo capturar el MP4: ${e.message}. Toca 'Usar video' en Convertidor.")
+                toast(getString(R.string.toast_capture_mp4_err, e.message.orEmpty()))
             } finally {
                 if (!handedOffToBlob) {
                     refreshCacheInfo()
@@ -710,7 +752,7 @@ class MainActivity : AppCompatActivity() {
         }
         val info = RemoteMediaInfo(
             url = MediaSourceManager.normalizeUrl(sourceUrlLabel),
-            title = "Video desde convertidor",
+            title = getString(R.string.converter_video_title),
             durationSec = meta.durationSec,
             extractor = "Convertidor MP4",
             thumbnailUrl = null,
@@ -725,11 +767,12 @@ class MainActivity : AppCompatActivity() {
         binding.etUrl.setText(info.url)
 
         setupSourceVideoPreview(Uri.fromFile(previewFile), emptyMap(), meta.durationSec)
+        setEditorUnlocked(true, expandOnUnlock = true)
         setEditorExpanded(true)
         binding.tvSourceSummary.text = buildString {
-            append("[Convertidor MP4] Video listo en caché temporal")
+            append(getString(R.string.converter_summary_ready))
             if (meta.durationSec > 0) {
-                append(" • Duración: ${String.format(Locale.US, "%.1f", meta.durationSec)}s")
+                append(getString(R.string.duration_suffix, String.format(Locale.US, "%.1f", meta.durationSec)))
             }
         }
     }
@@ -784,7 +827,7 @@ class MainActivity : AppCompatActivity() {
             binding.etStartSec.setText(String.format(Locale.US, "%.1f", newStart))
             binding.etDurationSec.setText(String.format(Locale.US, "%.1f", finalDur))
             updateRangeLabel(newStart.toDouble(), newEnd.toDouble())
-            toast("Inicio fijado en ${formatMmSs(newStart.toDouble())}")
+            toast(getString(R.string.toast_start_set, formatMmSs(newStart.toDouble())))
         }
 
         binding.btnSetEndHere.setOnClickListener {
@@ -802,7 +845,7 @@ class MainActivity : AppCompatActivity() {
             binding.etStartSec.setText(String.format(Locale.US, "%.1f", newStart))
             binding.etDurationSec.setText(String.format(Locale.US, "%.1f", finalDur))
             updateRangeLabel(newStart.toDouble(), newEnd.toDouble())
-            toast("Final fijado en ${formatMmSs(newEnd.toDouble())}")
+            toast(getString(R.string.toast_end_set, formatMmSs(newEnd.toDouble())))
         }
     }
 
@@ -845,9 +888,17 @@ class MainActivity : AppCompatActivity() {
             setSourceExpanded(binding.sourceCardBody.visibility != View.VISIBLE)
         }
         binding.btnToggleEditorCard.setOnClickListener {
+            if (!editorUnlocked) {
+                toast(getString(R.string.toast_need_source))
+                return@setOnClickListener
+            }
             setEditorExpanded(binding.editorCardBody.visibility != View.VISIBLE)
         }
         binding.editorHeaderRow.setOnClickListener {
+            if (!editorUnlocked) {
+                toast(getString(R.string.toast_need_source))
+                return@setOnClickListener
+            }
             setEditorExpanded(binding.editorCardBody.visibility != View.VISIBLE)
         }
 
@@ -909,7 +960,7 @@ class MainActivity : AppCompatActivity() {
         previewMpRef = null
         binding.sourceVideoContainer.visibility = View.VISIBLE
         binding.pbVideoLoading.visibility = View.VISIBLE
-        binding.btnPreviewPlayPause.text = "Reproducir"
+        binding.btnPreviewPlayPause.text = getString(R.string.btn_play)
         binding.sourceVideoView.setBackgroundColor(Color.BLACK)
 
         if (knownDurationSec > 0.0) {
@@ -930,9 +981,9 @@ class MainActivity : AppCompatActivity() {
             if (realDurSec > 0.5 && (knownDurationSec <= 0.0 || abs(realDurSec - sourceDurationSec) > 1.0)) {
                 configureTimeline(realDurSec)
                 binding.tvSourceSummary.text = buildString {
-                    val base = remoteInfo?.let { "[${it.extractor}] ${it.title}" } ?: "Video listo"
+                    val base = remoteInfo?.let { "[${it.extractor}] ${it.title}" } ?: getString(R.string.video_ready_label)
                     append(base)
-                    append(" • Duración: ${String.format(Locale.US, "%.1f", realDurSec)}s")
+                    append(getString(R.string.duration_suffix, String.format(Locale.US, "%.1f", realDurSec)))
                 }
             }
 
@@ -976,7 +1027,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleSourceVideoPreview() {
         if (!isSourcePreviewPrepared) {
-            toast("El video aún está cargando vista previa")
+            toast(getString(R.string.toast_preview_still_loading))
             return
         }
         if (binding.sourceVideoView.isPlaying) {
@@ -1015,7 +1066,7 @@ class MainActivity : AppCompatActivity() {
 
             seekSourceVideoExact((playSec * 1000f).toInt())
             binding.sourceVideoView.start()
-            binding.btnPreviewPlayPause.text = "Pausar"
+            binding.btnPreviewPlayPause.text = getString(R.string.btn_pause)
             previewHandler.removeCallbacks(previewLoopRunnable)
             previewHandler.postDelayed(previewLoopRunnable, 60L)
         }
@@ -1029,7 +1080,18 @@ class MainActivity : AppCompatActivity() {
                 binding.sourceVideoView.pause()
             }
         }
-        binding.btnPreviewPlayPause.text = "Reproducir"
+        binding.btnPreviewPlayPause.text = getString(R.string.btn_play)
+    }
+
+    private fun localizeWaStatus(st: WaConnectionState): String {
+        if (st.isReady) return getString(R.string.wa_status_linked)
+        if (st.needsPairing) return getString(R.string.wa_status_unlinked)
+        val raw = st.statusText
+        return when {
+            raw.contains("Sin conexión", ignoreCase = true) -> getString(R.string.wa_status_offline)
+            raw.contains("Red restaurada", ignoreCase = true) -> getString(R.string.wa_status_reconnecting)
+            else -> getString(R.string.wa_status_loading_prefix) + "..."
+        }
     }
 
     private fun observeWaState() {
@@ -1040,7 +1102,7 @@ class MainActivity : AppCompatActivity() {
         if (!wasPreviouslyLinked) {
             initialRevealStarted = true
             initialRevealCompleted = true
-            Toast.makeText(this, "El dispositivo no estaba vinculado", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.toast_was_not_linked), Toast.LENGTH_SHORT).show()
             applyWorkspaceVisibility(waBridge.connectionState.value)
         }
 
@@ -1052,7 +1114,7 @@ class MainActivity : AppCompatActivity() {
                     startWaLoadingDots()
                 } else {
                     stopWaLoadingDots()
-                    binding.tvWaStatus.text = st.statusText
+                    binding.tvWaStatus.text = localizeWaStatus(st)
                 }
 
                 val pct = st.progress.coerceIn(0, 100)
@@ -1079,7 +1141,7 @@ class MainActivity : AppCompatActivity() {
                         initialRevealCompleted = true
                         Toast.makeText(
                             this@MainActivity,
-                            if (st.isReady) "El dispositivo estaba vinculado" else "El dispositivo no estaba vinculado",
+                            getString(if (st.isReady) R.string.toast_was_linked else R.string.toast_was_not_linked),
                             Toast.LENGTH_SHORT
                         ).show()
                         applyWorkspaceVisibility(st)
@@ -1123,7 +1185,8 @@ class MainActivity : AppCompatActivity() {
         binding.cardWaConnection.visibility = View.VISIBLE
         val showPairingUi = !st.isReady && (st.needsPairing || !wasPreviouslyLinked)
         binding.mainContentRoot.gravity = if (st.isReady) Gravity.TOP else Gravity.CENTER_VERTICAL
-        binding.tabLayout.getTabAt(1)?.view?.visibility = if (st.isReady) View.VISIBLE else View.GONE
+        val showConverterTab = st.isReady && converterTabUnlocked
+        binding.tabLayout.getTabAt(1)?.view?.visibility = if (showConverterTab) View.VISIBLE else View.GONE
         binding.tabLayout.requestLayout()
         binding.pairingFormContainer.visibility = if (showPairingUi) View.VISIBLE else View.GONE
         binding.btnWaReloadConnected.visibility = if (st.isReady) View.VISIBLE else View.GONE
@@ -1134,6 +1197,9 @@ class MainActivity : AppCompatActivity() {
         binding.cardCache.visibility = if (st.isReady) View.VISIBLE else View.GONE
         binding.cardDebugLog.visibility = if (st.isReady || (showPairingUi && AppErrorLog.errorCount.value > 0)) View.VISIBLE else View.GONE
 
+        if (!showConverterTab && binding.tabLayout.selectedTabPosition == 1) {
+            binding.tabLayout.getTabAt(0)?.select()
+        }
         if (st.isReady) {
             currentPairingCode = null
             WaLinkingService.stop(this@MainActivity)
@@ -1143,9 +1209,6 @@ class MainActivity : AppCompatActivity() {
             setFallbackVisible(false)
         } else {
             binding.cardPreview.visibility = View.GONE
-            if (binding.tabLayout.selectedTabPosition == 1) {
-                binding.tabLayout.getTabAt(0)?.select()
-            }
         }
     }
 
@@ -1153,13 +1216,13 @@ class MainActivity : AppCompatActivity() {
         binding.sendSuccessBox.visibility = View.GONE
         lifecycleScope.launch {
             AppErrorLog.logText.collect { txt ->
-                binding.tvDebugLog.text = if (txt.isBlank()) "Sin eventos todavía." else txt
+                binding.tvDebugLog.text = if (txt.isBlank()) getString(R.string.debug_empty) else txt
             }
         }
         binding.sendSuccessBox.visibility = View.GONE
         lifecycleScope.launch {
             AppErrorLog.errorCount.collect { count ->
-                binding.tvDebugHeader.text = "Registro de errores ($count)"
+                binding.tvDebugHeader.text = getString(R.string.debug_header_fmt, count)
                 val color = ContextCompat.getColor(
                     this@MainActivity,
                     if (count > 0) R.color.ivan_text_main else R.color.ivan_text_muted
@@ -1178,7 +1241,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setDebugLogExpanded(expanded: Boolean) {
         binding.debugLogBody.visibility = if (expanded) View.VISIBLE else View.GONE
-        binding.btnToggleDebugLog.text = if (expanded) "Ocultar" else "Ver"
+        binding.btnToggleDebugLog.text = getString(if (expanded) R.string.btn_hide else R.string.btn_view)
     }
 
     private fun setFallbackVisible(visible: Boolean) {
@@ -1197,11 +1260,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestPairingCode() {
-        val phone = binding.etPhoneNumber.text?.toString().orEmpty()
+        val rawInput = binding.etPhoneNumber.text?.toString().orEmpty()
+        val phone = CountryCodePicker.buildFullPhoneNumber(selectedCountry.dialDigits, rawInput)
         if (phone.filter { it.isDigit() }.length < 8) {
-            toast("Ingresa tu número completo con código de país (ej. +56912345678)")
+            toast(getString(R.string.toast_invalid_phone_short))
             return
         }
+        hideKeyboard()
         WaLinkingService.start(this)
         binding.waWebView.keepVisibleInBackground = true
         binding.pairingErrorBox.visibility = View.GONE
@@ -1211,18 +1276,18 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val res = waBridge.requestPairingCode(binding.waWebView, phone)
             binding.btnGetPairingCode.isEnabled = true
-            binding.btnGetPairingCode.text = "Código"
+            binding.btnGetPairingCode.text = getString(R.string.btn_get_pairing_code)
             res.onSuccess { code ->
                 currentPairingCode = code
                 binding.pairingErrorBox.visibility = View.GONE
                 binding.tvPairingCode.text = code
                 binding.pairingCodeBox.visibility = View.VISIBLE
-                toast("Código generado. Tócalo para copiarlo y abrir WhatsApp.")
+                toast(getString(R.string.toast_code_generated))
             }.onFailure { err ->
                 currentPairingCode = null
                 binding.waWebView.keepVisibleInBackground = false
                 binding.pairingCodeBox.visibility = View.GONE
-                val msg = err.message ?: "No se pudo generar el código"
+                val msg = err.message ?: getString(R.string.toast_code_failed_generic)
                 AppErrorLog.e("WA", "Error generando código de vinculación", err)
                 binding.tvPairingError.text = msg
                 binding.pairingErrorBox.visibility = View.VISIBLE
@@ -1236,22 +1301,22 @@ class MainActivity : AppCompatActivity() {
         WaLinkingService.start(this)
         binding.waWebView.keepVisibleInBackground = true
         val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        cb.setPrimaryClip(ClipData.newPlainText("Código WhatsApp", code))
-        toast("Código copiado: $code — Pégalo en Dispositivos vinculados")
+        cb.setPrimaryClip(ClipData.newPlainText("WhatsApp Code", code))
+        toast(getString(R.string.toast_code_copied_open_wa, code))
 
         val launch = packageManager.getLaunchIntentForPackage("com.whatsapp")
             ?: packageManager.getLaunchIntentForPackage("com.whatsapp.w4b")
         if (launch != null) {
             startActivity(launch)
         } else {
-            toast("No se encontró la app de WhatsApp instalada")
+            toast(getString(R.string.toast_wa_not_installed))
         }
     }
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent == null || intent.action != Intent.ACTION_SEND) return
         if (!waBridge.connectionState.value.isReady) {
-            toast("Primero vincula tu WhatsApp arriba antes de cargar links o videos")
+            toast(getString(R.string.toast_link_wa_before_share))
             return
         }
         val type = intent.type ?: return
@@ -1285,6 +1350,8 @@ class MainActivity : AppCompatActivity() {
         TempWorkDir.purgePreview(this)
         remoteInfo = null
         localVisualUri = uri
+        activeConverterUrl = null
+        setConverterTabUnlocked(false)
         binding.etUrl.setText("")
 
         binding.sendSuccessBox.visibility = View.GONE
@@ -1304,10 +1371,11 @@ class MainActivity : AppCompatActivity() {
                 pauseSourceVideoPreview()
                 binding.sourceVideoContainer.visibility = View.GONE
             }
+            setEditorUnlocked(true, expandOnUnlock = true)
             setEditorExpanded(true)
 
             binding.tvSourceSummary.text = buildString {
-                append("Archivo local: ${info.displayName}")
+                append(getString(R.string.local_file_prefix, info.displayName))
                 if (info.durationSec > 0) append(" (${String.format(Locale.US, "%.1f", info.durationSec)}s)")
                 if (info.width > 0) append(" • ${info.width}×${info.height}")
             }
@@ -1320,7 +1388,7 @@ class MainActivity : AppCompatActivity() {
         binding.swMuteAudio.isChecked = false
         binding.swMuteVideoOriginal.isChecked = true
         syncPreviewAudioVolume()
-        toast("Audio externo seleccionado: reemplazará el sonido del video")
+        toast(getString(R.string.toast_external_audio_selected))
     }
 
     private fun syncPreviewAudioVolume(mp: MediaPlayer? = previewMpRef) {
@@ -1335,7 +1403,7 @@ class MainActivity : AppCompatActivity() {
         // Detección inmediata de plataforma: Instagram abre directo la pestaña Convertidor (SSSInsta)
         if (MediaSourceManager.isInstagramUrl(url)) {
             openConverterTabForUrl(url = url)
-            toast("Instagram detectado: sigue los pasos para descargar el MP4")
+            toast(getString(R.string.toast_instagram_detected))
             return
         }
 
@@ -1345,7 +1413,7 @@ class MainActivity : AppCompatActivity() {
             TempWorkDir.purgePreview(this@MainActivity)
             setInputsEnabled(false)
             isBusy = true
-            setAnalyzeProgress(true, 5, "Conectando...")
+            setAnalyzeProgress(true, 5, getString(R.string.status_connecting))
             try {
                 waitForEngines()
                 val info = MediaSourceManager.probeRemoteUrl(
@@ -1359,6 +1427,8 @@ class MainActivity : AppCompatActivity() {
                 localVisualUri = null
                 localVisualIsStillImage = false
                 binding.swStillMode.isChecked = false
+                activeConverterUrl = null
+                setConverterTabUnlocked(false)
 
                 when {
                     info.localPreviewFile != null && info.localPreviewFile.exists() -> {
@@ -1387,18 +1457,19 @@ class MainActivity : AppCompatActivity() {
                 binding.tvSourceSummary.text = buildString {
                     append("[${info.extractor}] ${info.title}")
                     if (info.durationSec > 0) {
-                        append(" • Duración: ${String.format(Locale.US, "%.1f", info.durationSec)}s")
+                        append(getString(R.string.duration_suffix, String.format(Locale.US, "%.1f", info.durationSec)))
                     }
                 }
+                setEditorUnlocked(true, expandOnUnlock = true)
                 setEditorExpanded(true)
             } catch (e: Throwable) {
                 if (MediaSourceManager.isFacebookUrl(url) || MediaSourceManager.isTikTokUrl(url)) {
                     AppErrorLog.i("Analyze", "Fallo extracción directa ($url): ${e.message}. Abriendo convertidor.")
                     openConverterTabForUrl(url = url)
-                    toast("Abriendo convertidor para este link...")
+                    toast(getString(R.string.toast_opening_converter))
                 } else {
                     AppErrorLog.e("Analyze", "Error analizando link ($url)", e)
-                    toast(e.message ?: "No se pudo analizar el link")
+                    toast(e.message ?: getString(R.string.toast_probe_error))
                 }
             } finally {
                 refreshCacheInfo()
@@ -1414,7 +1485,7 @@ class MainActivity : AppCompatActivity() {
         val typedUrl = MediaSourceManager.extractUrl(binding.etUrl.text?.toString())
         val hasLocalVisual = localVisualUri != null
         if (!hasLocalVisual && typedUrl == null) {
-            toast("Pega un link o selecciona un video/foto con Examinar")
+            toast(getString(R.string.toast_need_source))
             return
         }
 
@@ -1430,7 +1501,7 @@ class MainActivity : AppCompatActivity() {
         val muteVideoOriginal = binding.swMuteVideoOriginal.isChecked
         val muteFullSticker = binding.swMuteAudio.isChecked
         if (muteVideoOriginal && !muteFullSticker && localAudioUri == null) {
-            toast("Silenciaste el video original: agrega un audio externo o activa 'Sticker sin sonido'")
+            toast(getString(R.string.toast_muted_need_audio))
             return
         }
         val muteAudio = muteFullSticker
@@ -1447,7 +1518,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             isBusy = true
             setInputsEnabled(false)
-            setCreateProgress(true, 4, "Preparando motores...")
+            setCreateProgress(true, 4, getString(R.string.status_preparing_engines))
             stopPreviewAudio()
             try {
                 waitForEngines()
@@ -1457,7 +1528,7 @@ class MainActivity : AppCompatActivity() {
                     var visualAlreadyTrimmed = false
 
                     if (localVisualUri != null) {
-                        setCreateProgress(true, 30, "Leyendo archivo local...")
+                        setCreateProgress(true, 30, getString(R.string.status_reading_local))
                         visualFile = withContext(Dispatchers.IO) {
                             MediaSourceManager.copyUriToWorkDir(
                                 this@MainActivity,
@@ -1468,7 +1539,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     } else {
                         val url = typedUrl!!
-                        setCreateProgress(true, 10, "Descargando clip temporal...")
+                        setCreateProgress(true, 10, getString(R.string.status_downloading_clip))
                         val (downloaded, partial) = MediaSourceManager.downloadForSticker(
                             context = this@MainActivity,
                             rawUrl = url,
@@ -1479,14 +1550,14 @@ class MainActivity : AppCompatActivity() {
                             existingPreviewFile = matchedRemote?.localPreviewFile
                         ) { pct, _ ->
                             val scaled = (10 + (pct * 0.45f)).toInt().coerceIn(10, 55)
-                            setCreateProgress(true, scaled, "Descargando clip temporal...")
+                            setCreateProgress(true, scaled, getString(R.string.status_downloading_clip))
                         }
                         visualFile = downloaded
                         visualAlreadyTrimmed = partial
                     }
 
                     val audioFile: File = if (localAudioUri != null) {
-                        setCreateProgress(true, 58, "Preparando audio aparte...")
+                        setCreateProgress(true, 58, getString(R.string.status_preparing_extra_audio))
                         withContext(Dispatchers.IO) {
                             MediaSourceManager.copyUriToWorkDir(
                                 this@MainActivity,
@@ -1518,8 +1589,8 @@ class MainActivity : AppCompatActivity() {
                             visualAlreadyTrimmed = visualAlreadyTrimmed,
                             onStatus = { msg ->
                                 val pct = when {
-                                    msg.contains("audio", ignoreCase = true) -> 65
-                                    msg.contains("fijo", ignoreCase = true) -> 80
+                                    msg.contains("audio", ignoreCase = true) || msg.contains("Opus", ignoreCase = true) -> 65
+                                    msg.contains("fijo", ignoreCase = true) || msg.contains("WebP", ignoreCase = true) -> 80
                                     msg.contains("512") -> 75
                                     msg.contains("384") -> 80
                                     msg.contains("320") -> 84
@@ -1535,7 +1606,7 @@ class MainActivity : AppCompatActivity() {
                 showStickerPreview(result)
 
                 if (autoSend) {
-                    setCreateProgress(true, 94, "Enviando sticker con sonido a tu WhatsApp...")
+                    setCreateProgress(true, 94, getString(R.string.status_sending_wa))
                     val sendRes = waBridge.publishSticker(binding.waWebView, result, "propio") { prog ->
                         setCreateProgress(true, 97, prog)
                     }
@@ -1543,15 +1614,15 @@ class MainActivity : AppCompatActivity() {
                         binding.sendSuccessBox.visibility = View.VISIBLE
                         setCreateProgress(true, 100, msg)
                     }.onFailure { err ->
-                        handlePublishFailure(err, "Sticker creado, pero falló envío")
+                        handlePublishFailure(err, getString(R.string.err_sticker_sent_fail))
                     }
                 } else {
-                    setCreateProgress(true, 100, "¡Listo! Video guardado solo para editar hasta cambiar de link")
-                    toast(if (muteAudio) "Sticker sin sonido listo" else "Sticker con sonido listo")
+                    setCreateProgress(true, 100, getString(R.string.status_sticker_ready_saved))
+                    toast(getString(if (muteAudio) R.string.toast_silent_sticker_ready else R.string.toast_sound_sticker_ready))
                 }
             } catch (e: Throwable) {
                 AppErrorLog.e("Sticker", "Error creando sticker", e)
-                toast("Error: ${e.message}")
+                toast(getString(R.string.toast_generic_error, e.message.orEmpty()))
             } finally {
                 refreshCacheInfo()
                 isBusy = false
@@ -1585,15 +1656,27 @@ class MainActivity : AppCompatActivity() {
         restartStickerAnimation(sticker)
 
         val webpKb = sticker.webpBytes.size / 1024
-        val fpsTxt = sticker.fps?.let { " • $it fps" } ?: " • Fijo"
+        val fpsTxt = sticker.fps?.let { " • $it fps" } ?: getString(R.string.specs_fixed_tag)
         binding.btnPlayAudio.visibility = if (sticker.hasSound || sticker.isAnimated) View.VISIBLE else View.GONE
         if (sticker.hasSound) {
             val oggKb = sticker.oggBytes.size / 1024
-            binding.tvStickerSpecs.text =
-                "${sticker.side}×${sticker.side} px$fpsTxt • WebP: ${webpKb} KB • Audio Ogg: ${oggKb} KB (${sticker.secondsAudio}s)"
+            binding.tvStickerSpecs.text = getString(
+                R.string.specs_with_audio,
+                sticker.side,
+                sticker.side,
+                fpsTxt,
+                webpKb,
+                oggKb,
+                sticker.secondsAudio
+            )
         } else {
-            binding.tvStickerSpecs.text =
-                "${sticker.side}×${sticker.side} px$fpsTxt • WebP: ${webpKb} KB • Sin sonido"
+            binding.tvStickerSpecs.text = getString(
+                R.string.specs_silent,
+                sticker.side,
+                sticker.side,
+                fpsTxt,
+                webpKb
+            )
         }
     }
 
@@ -1626,7 +1709,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Throwable) {
             tempAudio.delete()
             AppErrorLog.e("Audio", "Error reproduciendo audio del sticker", e)
-            toast("No se pudo reproducir el audio: ${e.message}")
+            toast(getString(R.string.toast_audio_play_err, e.message.orEmpty()))
         }
     }
 
@@ -1641,11 +1724,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun sendCurrentSticker() {
         val sticker = currentSticker ?: run {
-            toast("Primero crea un sticker")
+            toast(getString(R.string.toast_create_sticker_first))
             return
         }
         if (!waBridge.connectionState.value.isReady) {
-            toast("Primero vincula tu número arriba")
+            toast(getString(R.string.toast_link_number_first))
             return
         }
         if (isBusy) return
@@ -1654,7 +1737,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             isBusy = true
             setInputsEnabled(false)
-            setCreateProgress(true, 30, "Enviando sticker con sonido a tu WhatsApp...")
+            setCreateProgress(true, 30, getString(R.string.status_sending_wa))
             val res = waBridge.publishSticker(binding.waWebView, sticker, "propio") { prog ->
                 val pct = when {
                     prog.contains("audio", ignoreCase = true) -> 55
@@ -1671,7 +1754,7 @@ class MainActivity : AppCompatActivity() {
                 refreshCacheInfo()
                 binding.sendSuccessBox.visibility = View.VISIBLE
             }.onFailure { err ->
-                handlePublishFailure(err, "Error al enviar")
+                handlePublishFailure(err, getString(R.string.err_sending_prefix))
             }
         }
     }
@@ -1684,7 +1767,7 @@ class MainActivity : AppCompatActivity() {
             msg.contains("importScripts", ignoreCase = true)
         if (isInternalWaSyncErr) {
             waBridge.reload(binding.waWebView)
-            toast("WhatsApp Web tuvo un error interno. Recargando conexión, espera 3 s y vuelve a tocar Enviar.")
+            toast(getString(R.string.toast_wa_internal_reload))
         } else {
             toast("$prefix: $msg")
         }
@@ -1696,22 +1779,22 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             isBusy = true
             setInputsEnabled(false)
-            setAnalyzeProgress(true, 45, "Actualizando motor de links...")
+            setAnalyzeProgress(true, 45, getString(R.string.status_updating_extractor))
             try {
                 waitForEngines()
                 val status = withContext(Dispatchers.IO) {
                     MediaSourceManager.updateYtDlp(this@MainActivity)
                 }
-                setAnalyzeProgress(true, 100, "Actualización completada")
+                setAnalyzeProgress(true, 100, getString(R.string.status_update_done))
                 val msg = when (status) {
-                    YoutubeDL.UpdateStatus.DONE -> "Motor de links actualizado"
-                    YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "El motor ya estaba actualizado"
-                    else -> "Estado de actualización: $status"
+                    YoutubeDL.UpdateStatus.DONE -> getString(R.string.toast_engine_updated)
+                    YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> getString(R.string.toast_engine_already_updated)
+                    else -> getString(R.string.toast_engine_update_status, status.toString())
                 }
                 toast(msg)
             } catch (e: Throwable) {
                 AppErrorLog.e("Updater", "Error actualizando motor yt-dlp", e)
-                toast("Error actualizando motor: ${e.message}")
+                toast(getString(R.string.toast_engine_update_err, e.message.orEmpty()))
             } finally {
                 isBusy = false
                 setInputsEnabled(true)
@@ -1727,8 +1810,8 @@ class MainActivity : AppCompatActivity() {
             delay(250)
             waited += 250
         }
-        app.initError?.let { throw IllegalStateException("Falló la inicialización de motores: $it") }
-        if (!app.enginesReady) throw IllegalStateException("Tiempo de espera agotado iniciando FFmpeg/yt-dlp")
+        app.initError?.let { throw IllegalStateException(getString(R.string.err_engines_init_failed, it)) }
+        if (!app.enginesReady) throw IllegalStateException(getString(R.string.err_engines_timeout))
     }
 
     private fun setInputsEnabled(enabled: Boolean) {
@@ -1761,21 +1844,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setConverterTabUnlocked(unlocked: Boolean) {
+        converterTabUnlocked = unlocked
+        val canShow = unlocked && !isUpdateRequiredBlocking && waBridge.connectionState.value.isReady
+        binding.tabLayout.getTabAt(1)?.view?.visibility = if (canShow) View.VISIBLE else View.GONE
+        binding.tabLayout.requestLayout()
+        if (!canShow && binding.tabLayout.selectedTabPosition == 1) {
+            binding.tabLayout.getTabAt(0)?.select()
+        }
+    }
+
     private fun setSourceExpanded(expanded: Boolean) {
         binding.sourceCardBody.visibility = if (expanded) View.VISIBLE else View.GONE
-        binding.btnToggleSourceCard.text = if (expanded) "Ocultar" else "Abrir"
+        binding.btnToggleSourceCard.text = getString(if (expanded) R.string.btn_hide else R.string.btn_open)
+    }
+
+    private fun setEditorUnlocked(unlocked: Boolean, expandOnUnlock: Boolean = false) {
+        val wasUnlocked = editorUnlocked
+        editorUnlocked = unlocked
+        binding.cardEditor.alpha = if (unlocked) 1f else 0.52f
+        binding.btnToggleEditorCard.isEnabled = unlocked
+        binding.btnToggleEditorCard.alpha = if (unlocked) 1f else 0.35f
+        if (!unlocked) {
+            setEditorExpanded(false)
+        } else if (!wasUnlocked && expandOnUnlock) {
+            setEditorExpanded(true)
+        }
     }
 
     private fun setEditorExpanded(expanded: Boolean) {
-        binding.editorCardBody.visibility = if (expanded) View.VISIBLE else View.GONE
-        binding.btnToggleEditorCard.text = if (expanded) "Ocultar" else "Abrir"
-        val hasSource = remoteInfo != null || localVisualUri != null
-        binding.tvEditorCollapsedHint.visibility = if (expanded) View.GONE else View.VISIBLE
-        binding.tvEditorCollapsedHint.text = if (hasSource) {
-            "Toca 'Abrir' para ajustar tiempo, encuadre o audio."
-        } else {
-            "Analiza un link o elige un video/foto arriba para editar aquí."
-        }
+        val effectiveExpanded = expanded && editorUnlocked
+        binding.editorCardBody.visibility = if (effectiveExpanded) View.VISIBLE else View.GONE
+        binding.btnToggleEditorCard.text = getString(if (effectiveExpanded) R.string.btn_hide else R.string.btn_open)
+        val hasSource = remoteInfo != null || localVisualUri != null ||
+            MediaSourceManager.extractUrl(binding.etUrl.text?.toString()) != null
+        binding.tvEditorCollapsedHint.visibility = if (effectiveExpanded) View.GONE else View.VISIBLE
+        binding.tvEditorCollapsedHint.text = getString(
+            if (hasSource) R.string.step2_collapsed_ready else R.string.step2_collapsed_empty
+        )
     }
 
     private fun checkRequiredUpdateOnStartup() {
@@ -1794,11 +1900,10 @@ class MainActivity : AppCompatActivity() {
                 binding.waWebView.pauseTimers()
                 setFallbackVisible(false)
 
-                binding.tvUpdateRequiredVersion.text = "Nueva versión disponible: v${res.release.versionName}"
+                binding.tvUpdateRequiredVersion.text = getString(R.string.update_new_version, res.release.versionName)
                 binding.tvUpdateRequiredVersion.visibility = View.VISIBLE
-                binding.updateDownloadProgressContainer.visibility = View.GONE
                 binding.btnUpdateAppNow.isEnabled = true
-                binding.btnUpdateAppNow.text = "Actualizar app"
+                binding.btnUpdateAppNow.text = getString(R.string.btn_update_app)
                 applyWorkspaceVisibility(waBridge.connectionState.value)
             } else if (res is UpdateCheckResult.Error) {
                 AppErrorLog.i("AppUpdate", "Check silencioso omitido: ${res.message}")
@@ -1806,64 +1911,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startUpdateDownload(release: AppReleaseInfo) {
-        binding.btnUpdateAppNow.isEnabled = false
-        binding.btnUpdateAppNow.text = "Descargando..."
-        binding.updateDownloadProgressContainer.visibility = View.VISIBLE
-        binding.pbAppUpdate.setProgressCompat(0, false)
-        binding.tvUpdateDownloadStatus.text = "Descargando v${release.versionName}..."
-        binding.tvUpdateDownloadPercent.text = "0%"
-
-        lifecycleScope.launch {
-            try {
-                val apkFile = AppUpdater.downloadApk(this@MainActivity, release) { pct ->
-                    runOnUiThread {
-                        binding.pbAppUpdate.setProgressCompat(pct, true)
-                        binding.tvUpdateDownloadPercent.text = "$pct%"
-                    }
-                }
-                binding.btnUpdateAppNow.isEnabled = true
-                binding.btnUpdateAppNow.text = "Actualizar app"
-                binding.tvUpdateDownloadStatus.text = "Instalador listo"
-
-                if (AppUpdater.canRequestPackageInstalls(this@MainActivity)) {
-                    AppUpdater.launchApkInstaller(this@MainActivity, apkFile)
-                } else {
-                    pendingInstallApk = apkFile
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Permiso necesario")
-                        .setMessage("Activa 'Permitir desde esta fuente' para instalar la actualización encima de la app sin perder tu WhatsApp vinculado.")
-                        .setPositiveButton("Abrir ajustes") { _, _ ->
-                            AppUpdater.openInstallPermissionSettings(this@MainActivity)
-                        }
-                        .setNegativeButton("Cancelar") { _, _ ->
-                            pendingInstallApk = null
-                        }
-                        .show()
-                }
-            } catch (e: Throwable) {
-                binding.btnUpdateAppNow.isEnabled = true
-                binding.btnUpdateAppNow.text = "Actualizar app"
-                binding.updateDownloadProgressContainer.visibility = View.GONE
-                AppErrorLog.e("AppUpdate", "Error descargando actualización", e)
-                toast("Error descargando actualización: ${e.message}")
-            }
-        }
-    }
-
     private fun refreshCacheInfo() {
         val kb = TempWorkDir.cacheBytes(this) / 1024
-        binding.tvCacheInfo.text = "Videos temporales en caché: $kb KB"
+        binding.tvCacheInfo.text = getString(R.string.cache_info_fmt, kb)
     }
 
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-    }
-
-    companion object {
-        private const val CONVERTER_STEPS_TEXT =
-            "• Con el link pegado presiona Descargar\n" +
-                "• Espera a que cargue el video\n" +
-                "• Presiona el nuevo botón Descargar"
     }
 }
