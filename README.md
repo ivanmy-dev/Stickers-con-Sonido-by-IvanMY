@@ -16,13 +16,13 @@ Distribución oficial únicamente por [GitHub](https://github.com/ivanmy-dev/Sti
 
 ## Qué incluye la aplicación
 
-- Vinculación por código numérico directamente desde WhatsApp Web dentro de la app, sin usar computador. Si tu teléfono ya estaba conectado, valida la sesión con barra de carga centrada y avanza rápido; si aún no lo vinculas, abre de inmediato la pantalla para ingresar tu número.
+- Vinculación por código numérico directamente desde WhatsApp Web dentro de la app, sin usar computador y con selector de código de país que inicia en Chile sin pedir permisos. Si tu teléfono ya estaba conectado, valida la sesión con barra de carga centrada y avanza rápido; si aún no lo vinculas, abre de inmediato la pantalla para ingresar tu número.
 - Compatibilidad con links de YouTube, Instagram, Facebook, X y TikTok, además de videos o fotos guardados en tu celular mediante Examinar.
-- Convertidor integrado para enlaces de Instagram, TikTok o Facebook que captura el video y lo pasa directo al editor sin dejar basura en la galería.
-- Flujo ordenado en dos pasos: el Paso 1 para pegar el enlace o elegir archivo inicia abierto, mientras que el Paso 2 de vista previa y edición inicia cerrado y se abre automáticamente cuando cargas un video o foto.
+- Convertidor integrado que aparece solo cuando pegas un enlace de Instagram o un link que requiere conversión web, capturando el video directo al editor sin dejar basura en la galería.
+- Flujo ordenado en dos pasos: el Paso 1 para pegar el enlace o elegir archivo inicia abierto, mientras que el Paso 2 de vista previa y edición permanece bloqueado y cerrado hasta que cargas un video o foto.
 - Línea de tiempo de hasta 60 segundos con controles de inicio, final y reproducción independiente, junto con encuadre 1:1 movible sobre la vista previa o ajuste centrado con fondo transparente.
 - Opciones en Personalizar para silenciar el sonido del video, agregar un audio distinto desde tu celular, crear un sticker sin sonido, usar una imagen fija con audio, editar paquete y autor, o activar el envío automático.
-- Limpieza automática de archivos temporales al terminar cada sticker y verificador de actualizaciones oficiales al abrir la app para descargar nuevas versiones sin perder tu vinculación.
+- Interfaz en español por defecto con selector para cambiar entre nueve idiomas principales, limpieza automática de temporales al terminar cada sticker y verificador de actualizaciones oficiales en GitHub para abrir la descarga desde el navegador sin perder tu vinculación.
 
 ---
 
@@ -36,17 +36,17 @@ An Android application created by IvànMY to make WhatsApp stickers with sound f
 
 [Download latest release](https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/latest)
 
-Official distribution only through [GitHub](https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/latest), [itch.io](https://ivanmy.itch.io), and [my portfolio](https://ivanmy-dev.github.io). The app interface is in Spanish.
+Official distribution only through [GitHub](https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/latest), [itch.io](https://ivanmy.itch.io), and [my portfolio](https://ivanmy-dev.github.io).
 
 ## Features
 
-- Direct phone-code linking to WhatsApp inside the app without needing a computer. Previously linked devices show a centered progress bar while reconnecting; unlinked devices go straight to the phone number form.
+- Direct phone-code linking to WhatsApp inside the app without needing a computer, including a searchable country code selector defaulting to Chile without requesting permissions. Previously linked devices show a centered progress bar while reconnecting; unlinked devices go straight to the phone number form.
 - Works with video links from YouTube, Instagram, Facebook, X, and TikTok, as well as local videos or images picked from your phone.
-- Built-in web converter for Instagram, TikTok, and Facebook links that passes the downloaded clip straight to the editor.
-- Clean two-step workflow: Step 1 for pasting a link or choosing a file starts open, while Step 2 for preview and editing stays closed until a video or photo is loaded.
+- Built-in web converter that only appears when an Instagram link or fallback URL requires it, passing the captured clip straight to the editor.
+- Clean two-step workflow: Step 1 for pasting a link or choosing a file starts open, while Step 2 for preview and editing stays locked and closed until a video or photo is loaded.
 - Timeline trimming up to 60 seconds with independent playback scrubbing, movable 1:1 framing over the video preview, or centered fit with transparent background.
 - Extra customization options to mute the original video audio, add an external audio track, make silent stickers, pair a still image with sound, edit pack and author names, or enable auto-send.
-- Automatic cleanup of temporary files after creating a sticker, plus built-in startup checks for official GitHub updates without losing your linked WhatsApp session.
+- Spanish interface by default with a built-in selector for nine major languages, automatic cleanup of temporary files after creating a sticker, and startup checks for official GitHub updates that open directly in your browser without losing your linked WhatsApp session.
 
 ---
 
