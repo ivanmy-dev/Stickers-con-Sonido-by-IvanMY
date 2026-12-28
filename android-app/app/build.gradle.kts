@@ -20,8 +20,8 @@ android {
         applicationId = "com.consecity.stickerssonido"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.6.0"
+        versionCode = 22
+        versionName = "1.7.0"
 
         buildConfigField("String", "GITHUB_OWNER", "\"ivanmy-dev\"")
         buildConfigField("String", "GITHUB_REPO", "\"Stickers-con-Sonido-by-IvanMY\"")
