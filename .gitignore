@@ -1,0 +1,26 @@
+# Gradle & Build
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+
+# Android Studio / IDE
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+captures/
+
+# Signing & Secrets
+keystore.properties
+*.jks
+*.keystore
+
+# Binarios compilados (subir en GitHub Releases)
+*.apk
+*.aab
+
+# Sistema
+.DS_Store
+Thumbs.db

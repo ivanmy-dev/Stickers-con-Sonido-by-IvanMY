@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="#3A3A36" android:state_enabled="false" />
+    <item android:color="@color/ivan_text_main_hover" android:state_pressed="true" />
+    <item android:color="@color/ivan_text_main_hover" android:state_hovered="true" />
+    <item android:color="@color/ivan_text_main_hover" android:state_focused="true" />
+    <item android:color="@color/ivan_text_main" />
+</selector>

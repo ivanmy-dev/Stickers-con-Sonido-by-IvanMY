@@ -1,0 +1,11 @@
+<resources>
+    <array name="default_range_values">
+        <item>0.0</item>
+        <item>6.0</item>
+    </array>
+    <integer-array name="wa_loading_colors">
+        <item>@color/ivan_text_main</item>
+        <item>@color/ivan_text_main</item>
+        <item>@color/ivan_accent</item>
+    </integer-array>
+</resources>
