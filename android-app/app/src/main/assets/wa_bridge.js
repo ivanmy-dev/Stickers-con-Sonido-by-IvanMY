@@ -329,7 +329,7 @@
   }
 
   function hasLoginUiReady() {
-    return !!document.querySelector("[data-ref], [data-link-code], input[type='tel'], input[type='text']") ||
+    return !!document.querySelector("[data-ref], [data-link-code], input[type='tel'], input[aria-label*='teléfono' i], input[aria-label*='phone' i]") ||
       !!findClickableByText([
         "vincular con número de teléfono",
         "conectar con número de teléfono",
@@ -428,9 +428,6 @@
     if (hasPane) {
       return { ready: true, needsPairing: false, text: "Dispositivo vinculado", progress: 100 };
     }
-    if (hasLoginUiReady()) {
-      return { ready: false, needsPairing: true, text: "WhatsApp sin vincular", progress: 100 };
-    }
 
     let hasMe = false;
     let chatLen = 0;
@@ -444,10 +441,14 @@
       }
     } catch (_) {}
 
-    if (isStillSyncingText) {
+    if (hasMe || isStillSyncingText) {
       return { ready: false, needsPairing: false, text: "Cargando...", progress: hasMe ? 88 : 78 };
     }
-    return { ready: false, needsPairing: false, text: "Cargando...", progress: hasMe ? 90 : 72 };
+    if (hasLoginUiReady()) {
+      return { ready: false, needsPairing: true, text: "WhatsApp sin vincular", progress: 100 };
+    }
+
+    return { ready: false, needsPairing: false, text: "Cargando...", progress: 72 };
   }
 
   window.WAASAndroid = {

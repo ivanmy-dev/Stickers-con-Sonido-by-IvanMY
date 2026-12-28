@@ -88,6 +88,8 @@ class MainActivity : AppCompatActivity() {
     private var initialRevealStarted: Boolean = false
     private var initialRevealCompleted: Boolean = false
     private var wasPreviouslyLinked: Boolean = false
+    private var pairingConfirmJob: kotlinx.coroutines.Job? = null
+    private var unlinkedAutoReloadTried: Boolean = false
     private var waLoadingDotsStep: Int = 1
     private var isWaLoadingDotsRunning: Boolean = false
     private var selectedCountry: CountryDialCode = CountryCodePicker.DEFAULT_CHILE
@@ -169,6 +171,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppLocaleManager.applySavedLocale(this)
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && !AppLocaleManager.consumeLocaleSwitchPending()) {
+            AppErrorLog.clear()
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -360,11 +365,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        pairingConfirmJob?.cancel()
+        waBridge.detach()
         WaLinkingService.stop(this)
         pauseSourceVideoPreview()
         stopWaLoadingDots()
         stopPreviewAudio()
         TempWorkDir.purgeAll(this)
+        if (isFinishing && !isChangingConfigurations) {
+            AppErrorLog.clear()
+        }
         super.onDestroy()
     }
 
@@ -381,6 +391,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnCloseFallback.setOnClickListener { setFallbackVisible(false) }
 
         binding.btnWaReload.setOnClickListener {
+            pairingConfirmJob?.cancel()
             currentPairingCode = null
             binding.pairingCodeBox.visibility = View.GONE
             binding.pairingErrorBox.visibility = View.GONE
@@ -389,6 +400,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.btnWaReloadVerifying.setOnClickListener {
+            pairingConfirmJob?.cancel()
             waBridge.reload(binding.waWebView)
             toast(getString(R.string.wa_status_loading_prefix) + "...")
         }
@@ -403,6 +415,8 @@ class MainActivity : AppCompatActivity() {
                 .setTitle(getString(R.string.dialog_unlink_title))
                 .setMessage(getString(R.string.dialog_unlink_msg))
                 .setPositiveButton(getString(R.string.dialog_unlink_confirm)) { _, _ ->
+                    pairingConfirmJob?.cancel()
+                    unlinkedAutoReloadTried = false
                     currentPairingCode = null
                     binding.pairingCodeBox.visibility = View.GONE
                     binding.pairingErrorBox.visibility = View.GONE
@@ -1094,6 +1108,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun renderWaStatusHeader(uiState: WaConnectionState) {
+        val isLoadingState = !uiState.isReady && !uiState.needsPairing && uiState.statusText.startsWith("Cargando")
+        if (isLoadingState) {
+            startWaLoadingDots()
+        } else {
+            stopWaLoadingDots()
+            binding.tvWaStatus.text = localizeWaStatus(uiState)
+        }
+
+        val pct = uiState.progress.coerceIn(0, 100)
+        val showVerifyBar = !uiState.isReady && !uiState.needsPairing
+        val color = ContextCompat.getColor(
+            this,
+            if (uiState.isReady) R.color.ivan_accent else R.color.ivan_status_pending
+        )
+        binding.waStatusDot.setBackgroundColor(color)
+        binding.pbWaVerifying.visibility = if (showVerifyBar) View.VISIBLE else View.GONE
+        binding.tvWaVerifyPercent.visibility = if (showVerifyBar) View.VISIBLE else View.GONE
+        if (showVerifyBar) {
+            binding.pbWaVerifying.setProgressCompat(pct, true)
+            binding.tvWaVerifyPercent.text = "$pct%"
+        }
+        binding.btnWaReloadVerifying.visibility = if (showVerifyBar) View.VISIBLE else View.GONE
+    }
+
     private fun observeWaState() {
         binding.sendSuccessBox.visibility = View.GONE
         val waPrefs = getSharedPreferences("wa_link_prefs", MODE_PRIVATE)
@@ -1109,53 +1148,92 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             waBridge.connectionState.collect { st ->
                 if (isUpdateRequiredBlocking) return@collect
-                val isLoadingState = !st.isReady && !st.needsPairing && st.statusText.startsWith("Cargando")
-                if (isLoadingState) {
-                    startWaLoadingDots()
+                val pendingUnlinkCheck = !st.isReady && st.needsPairing && wasPreviouslyLinked
+                val uiState = if (pendingUnlinkCheck) {
+                    st.copy(needsPairing = false, statusText = "Cargando...", progress = max(st.progress, 90).coerceAtMost(96))
                 } else {
-                    stopWaLoadingDots()
-                    binding.tvWaStatus.text = localizeWaStatus(st)
+                    st
                 }
 
-                val pct = st.progress.coerceIn(0, 100)
-                val showVerifyBar = !st.isReady && !st.needsPairing
-                val color = ContextCompat.getColor(
-                    this@MainActivity,
-                    if (st.isReady) R.color.ivan_accent else R.color.ivan_status_pending
-                )
-                binding.waStatusDot.setBackgroundColor(color)
-                binding.pbWaVerifying.visibility = if (showVerifyBar) View.VISIBLE else View.GONE
-                binding.tvWaVerifyPercent.visibility = if (showVerifyBar) View.VISIBLE else View.GONE
-                if (showVerifyBar) {
-                    binding.pbWaVerifying.setProgressCompat(pct, true)
-                    binding.tvWaVerifyPercent.text = "$pct%"
-                }
-                binding.btnWaReloadVerifying.visibility = if (showVerifyBar) View.VISIBLE else View.GONE
+                renderWaStatusHeader(uiState)
 
-                if (st.isReady || st.needsPairing) {
-                    val justBecameReady = st.isReady && !wasPreviouslyLinked
-                    wasPreviouslyLinked = st.isReady
-                    waPrefs.edit().putBoolean("was_linked", st.isReady).apply()
+                if (st.isReady) {
+                    pairingConfirmJob?.cancel()
+                    pairingConfirmJob = null
+                    unlinkedAutoReloadTried = false
+                    val justBecameReady = !wasPreviouslyLinked
+                    wasPreviouslyLinked = true
+                    waPrefs.edit().putBoolean("was_linked", true).apply()
                     if (!initialRevealStarted) {
                         initialRevealStarted = true
                         initialRevealCompleted = true
                         Toast.makeText(
                             this@MainActivity,
-                            getString(if (st.isReady) R.string.toast_was_linked else R.string.toast_was_not_linked),
+                            getString(R.string.toast_was_linked),
                             Toast.LENGTH_SHORT
                         ).show()
                         applyWorkspaceVisibility(st)
-                        if (st.isReady) {
-                            binding.tabLayout.getTabAt(0)?.select()
-                        }
+                        binding.tabLayout.getTabAt(0)?.select()
                     } else if (initialRevealCompleted) {
                         applyWorkspaceVisibility(st)
                         if (justBecameReady) {
                             binding.tabLayout.getTabAt(0)?.select()
                         }
                     }
-                } else if (initialRevealCompleted) {
-                    applyWorkspaceVisibility(st)
+                } else if (st.needsPairing) {
+                    if (wasPreviouslyLinked) {
+                        if (pairingConfirmJob?.isActive != true) {
+                            pairingConfirmJob = lifecycleScope.launch {
+                                delay(2800L)
+                                val cur = waBridge.connectionState.value
+                                if (cur.isReady || !cur.needsPairing) return@launch
+                                if (waBridge.hadRecentLoadIssue() && !unlinkedAutoReloadTried) {
+                                    unlinkedAutoReloadTried = true
+                                    waBridge.reload(binding.waWebView)
+                                    return@launch
+                                }
+                                delay(800L)
+                                val confirmed = waBridge.connectionState.value
+                                if (confirmed.isReady || !confirmed.needsPairing) return@launch
+                                wasPreviouslyLinked = false
+                                waPrefs.edit().putBoolean("was_linked", false).apply()
+                                if (!initialRevealStarted) {
+                                    initialRevealStarted = true
+                                    initialRevealCompleted = true
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        getString(R.string.toast_was_not_linked),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                renderWaStatusHeader(confirmed)
+                                applyWorkspaceVisibility(confirmed)
+                            }
+                        }
+                        if (initialRevealCompleted) {
+                            applyWorkspaceVisibility(uiState)
+                        }
+                    } else {
+                        waPrefs.edit().putBoolean("was_linked", false).apply()
+                        if (!initialRevealStarted) {
+                            initialRevealStarted = true
+                            initialRevealCompleted = true
+                            Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.toast_was_not_linked),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            applyWorkspaceVisibility(st)
+                        } else if (initialRevealCompleted) {
+                            applyWorkspaceVisibility(st)
+                        }
+                    }
+                } else {
+                    pairingConfirmJob?.cancel()
+                    pairingConfirmJob = null
+                    if (initialRevealCompleted) {
+                        applyWorkspaceVisibility(uiState)
+                    }
                 }
             }
         }

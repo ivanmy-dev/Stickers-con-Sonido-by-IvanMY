@@ -20,6 +20,15 @@ object AppLocaleManager {
     private const val KEY_LANG_TAG = "lang_tag"
     const val DEFAULT_TAG = "es"
 
+    @Volatile
+    private var pendingLocaleSwitch: Boolean = false
+
+    fun consumeLocaleSwitchPending(): Boolean {
+        val wasPending = pendingLocaleSwitch
+        pendingLocaleSwitch = false
+        return wasPending
+    }
+
     val LANGUAGES: List<LanguageOption> = listOf(
         LanguageOption("es", "ES", "Español"),
         LanguageOption("en", "EN", "English"),
@@ -59,6 +68,7 @@ object AppLocaleManager {
             .apply()
         val locales = LocaleListCompat.forLanguageTags(resolved)
         if (AppCompatDelegate.getApplicationLocales() != locales) {
+            pendingLocaleSwitch = true
             AppCompatDelegate.setApplicationLocales(locales)
         }
     }

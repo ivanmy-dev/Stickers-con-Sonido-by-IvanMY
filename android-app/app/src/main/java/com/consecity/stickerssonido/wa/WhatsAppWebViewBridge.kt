@@ -2,6 +2,9 @@ package com.consecity.stickerssonido.wa
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -48,6 +51,78 @@ class WhatsAppWebViewBridge(private val context: Context) {
     private val _connectionState = MutableStateFlow(WaConnectionState())
     val connectionState: StateFlow<WaConnectionState> = _connectionState
 
+    private var attachedWebView: WebView? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    @Volatile
+    private var pendingNetworkRecovery: Boolean = false
+    private var mainFrameErrorRetries: Int = 0
+    private var moduleRecoveryReloads: Int = 0
+    private var lastLoggedMainFrameError: String? = null
+    private var lastLoggedConsoleIssue: String? = null
+    private var hadLoadOrModuleError: Boolean = false
+
+    fun hadRecentLoadIssue(): Boolean = hadLoadOrModuleError
+
+    private fun isNetworkAvailable(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun registerNetworkMonitor() {
+        if (networkCallback != null) return
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                mainHandler.post {
+                    val wv = attachedWebView ?: return@post
+                    if (pendingNetworkRecovery && !_connectionState.value.isReady) {
+                        pendingNetworkRecovery = false
+                        mainFrameErrorRetries = 0
+                        _connectionState.value = WaConnectionState(
+                            isReady = false,
+                            statusText = "Red restaurada, reconectando WhatsApp...",
+                            needsPairing = false,
+                            progress = 15
+                        )
+                        wv.loadUrl(WA_URL)
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                mainHandler.post {
+                    if (!_connectionState.value.isReady && !isNetworkAvailable()) {
+                        pendingNetworkRecovery = true
+                        _connectionState.value = _connectionState.value.copy(
+                            isReady = false,
+                            statusText = "Sin conexión a internet",
+                            needsPairing = false,
+                            progress = 0
+                        )
+                    }
+                }
+            }
+        }
+        runCatching {
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
+        }.onFailure { Log.w(TAG, "registerDefaultNetworkCallback failed", it) }
+    }
+
+    fun detach() {
+        networkCallback?.let { cb ->
+            runCatching {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                cm?.unregisterNetworkCallback(cb)
+            }
+        }
+        networkCallback = null
+        attachedWebView = null
+    }
+
     private val bridgeScript: String by lazy {
         context.assets.open("wa_bridge.js").bufferedReader().use { it.readText() }
     }
@@ -65,6 +140,8 @@ class WhatsAppWebViewBridge(private val context: Context) {
     @SuppressLint("SetJavaScriptEnabled")
     @Suppress("DEPRECATION")
     fun attachWebView(webView: WebView) {
+        attachedWebView = webView
+        registerNetworkMonitor()
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         val cm = CookieManager.getInstance()
@@ -199,13 +276,42 @@ class WhatsAppWebViewBridge(private val context: Context) {
                     Log.w(TAG, "WA Console [${cmMsg.lineNumber()}]: $m")
                     val noisyCsp = m.contains("Content Security Policy", ignoreCase = true) ||
                         m.contains("Permissions policy violation", ignoreCase = true) ||
-                        m.contains("storage bucket persistence", ignoreCase = true)
-                    if (!noisyCsp) {
+                        m.contains("storage bucket persistence", ignoreCase = true) ||
+                        m.contains("Subsequent non-fatal", ignoreCase = true)
+                    val isUnresolvedBoot = m.contains("with unresolved dependencies", ignoreCase = true)
+                    if (isUnresolvedBoot) {
+                        val isCoreModule = m.contains("WAWebChatCollection", ignoreCase = true) ||
+                            m.contains("WAWebUserPrefsMeUser", ignoreCase = true)
+                        if (isCoreModule && !_connectionState.value.isReady) {
+                            hadLoadOrModuleError = true
+                            if (moduleRecoveryReloads < 1) {
+                                moduleRecoveryReloads++
+                                mainHandler.postDelayed({
+                                    val wv = attachedWebView
+                                    if (wv != null && !_connectionState.value.isReady && isNetworkAvailable()) {
+                                        _connectionState.value = WaConnectionState(
+                                            isReady = false,
+                                            statusText = "Cargando...",
+                                            needsPairing = false,
+                                            progress = 20
+                                        )
+                                        wv.loadUrl(WA_URL)
+                                    }
+                                }, 1800L)
+                            }
+                        }
+                        val logKey = "unresolved:${m.take(80)}"
+                        if (lastLoggedConsoleIssue != logKey) {
+                            lastLoggedConsoleIssue = logKey
+                            AppErrorLog.i("WAConsole", "L${cmMsg.lineNumber()}: ${m.take(160)}")
+                        }
+                    } else if (!noisyCsp) {
                         if (m.contains("WorkerGlobalScope", ignoreCase = true) ||
                             m.contains("importScripts", ignoreCase = true) ||
                             m.contains("Minified invariant", ignoreCase = true)) {
                             AppErrorLog.e("WAConsole", "L${cmMsg.lineNumber()}: ${m.take(200)}")
-                        } else {
+                        } else if (lastLoggedConsoleIssue != m.take(80)) {
+                            lastLoggedConsoleIssue = m.take(80)
                             AppErrorLog.i("WAConsole", "L${cmMsg.lineNumber()}: ${m.take(160)}")
                         }
                     }
@@ -225,15 +331,44 @@ class WhatsAppWebViewBridge(private val context: Context) {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
-                    AppErrorLog.e(
-                        "WAWebView",
-                        "Error mainFrame (${error?.errorCode}): ${error?.description}"
-                    )
-                    mainHandler.postDelayed({
+                    hadLoadOrModuleError = true
+                    val code = error?.errorCode ?: 0
+                    val desc = error?.description?.toString().orEmpty()
+                    val msg = "Error mainFrame ($code): $desc"
+                    if (msg != lastLoggedMainFrameError) {
+                        lastLoggedMainFrameError = msg
+                        AppErrorLog.e("WAWebView", msg)
+                    }
+                    val online = isNetworkAvailable()
+                    if (!online) {
+                        pendingNetworkRecovery = true
                         if (!_connectionState.value.isReady) {
-                            view?.loadUrl(WA_URL)
+                            _connectionState.value = WaConnectionState(
+                                isReady = false,
+                                statusText = "Sin conexión a internet",
+                                needsPairing = false,
+                                progress = 0
+                            )
                         }
-                    }, 1500L)
+                        return
+                    }
+                    pendingNetworkRecovery = true
+                    if (mainFrameErrorRetries < 3) {
+                        mainFrameErrorRetries++
+                        val delayMs = mainFrameErrorRetries * 2500L
+                        mainHandler.postDelayed({
+                            if (!_connectionState.value.isReady && isNetworkAvailable()) {
+                                view?.loadUrl(WA_URL)
+                            }
+                        }, delayMs)
+                    } else if (!_connectionState.value.isReady) {
+                        _connectionState.value = WaConnectionState(
+                            isReady = false,
+                            statusText = "Sin conexión a internet",
+                            needsPairing = false,
+                            progress = 0
+                        )
+                    }
                 }
             }
 
@@ -241,6 +376,8 @@ class WhatsAppWebViewBridge(private val context: Context) {
                 super.onPageFinished(view, url)
                 CookieManager.getInstance().flush()
                 if (url != null && url.startsWith(WA_URL)) {
+                    mainFrameErrorRetries = 0
+                    lastLoggedMainFrameError = null
                     view?.evaluateJavascript(bridgeScript, null)
                 }
             }
@@ -344,6 +481,11 @@ class WhatsAppWebViewBridge(private val context: Context) {
     }
 
     fun reload(webView: WebView) {
+        mainFrameErrorRetries = 0
+        moduleRecoveryReloads = 0
+        pendingNetworkRecovery = false
+        lastLoggedMainFrameError = null
+        lastLoggedConsoleIssue = null
         _connectionState.value = WaConnectionState(false, "Cargando...", needsPairing = false, progress = 8)
         mainHandler.post { webView.loadUrl(WA_URL) }
     }
@@ -364,6 +506,12 @@ class WhatsAppWebViewBridge(private val context: Context) {
         @JavascriptInterface
         fun onWaStatus(ready: Boolean, detail: String, needsPairing: Boolean, progressPct: Int) {
             val prev = _connectionState.value
+            if (ready) {
+                hadLoadOrModuleError = false
+                pendingNetworkRecovery = false
+                mainFrameErrorRetries = 0
+                moduleRecoveryReloads = 0
+            }
             val pct = when {
                 ready || needsPairing -> 100
                 else -> maxOf(prev.progress, progressPct.coerceIn(0, 99))
