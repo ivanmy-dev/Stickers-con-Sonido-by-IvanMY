@@ -26,7 +26,10 @@ Guía técnica de contexto para retomar el desarrollo de este proyecto en una se
 
 ## 2. Estructura real de carpetas y archivos principales
 
-El repositorio único de trabajo y sincronización con GitHub es `Stickers-con-Sonido-by-IvanMY/` (los comandos Gradle corren dentro de `android-app/`):
+El repositorio único de trabajo y sincronización con GitHub es `Github\Stickers-con-Sonido-by-IvanMY\` (los comandos Gradle corren dentro de `android-app/`):
+
+- **PC principal:** `D:\Usuarios\IvanMY\Documentos\IVAN\Proyectos\Proyectos Terminados\Stickers con Sonido\Github\Stickers-con-Sonido-by-IvanMY\`
+- **Notebook:** `D:\Usuarios\CONSEDCITY\Documentos\Stickers con sonido\Github\Stickers-con-Sonido-by-IvanMY\`
 
 ```text
 Stickers-con-Sonido-by-IvanMY/
@@ -128,10 +131,9 @@ Stickers-con-Sonido-by-IvanMY/
    - `app/src/main/assets/wa_bridge.js`: quitado `input[type='text']` genérico de `hasLoginUiReady()` y priorizada la detección de sesión hidratada (`hasMe` / syncing) antes de reportar `needsPairing`.
    - `app/src/main/java/com/consecity/stickerssonido/wa/WhatsAppWebViewBridge.kt`: añadido monitoreo de red con `ConnectivityManager.NetworkCallback` para esperar conexión sin spamear `ERR_NAME_NOT_RESOLVED`, recarga única automática ante carga incompleta de módulos core (`WAWebChatCollection` / `WAWebUserPrefsMeUser`), deduplicación de logs y método `detach()`.
    - `app/src/main/java/com/consecity/stickerssonido/MainActivity.kt` y `i18n/AppLocaleManager.kt`: confirmación de ~3.6 s con reintento de recarga tras fallo de red antes de cambiar `was_linked = false` cuando `wasPreviouslyLinked == true`, y limpieza de `AppErrorLog` al iniciar/cerrar sesión (conservándolo ante cambio de idioma o rotación).
-2. **Unificación de carpetas en este PC:**
-   - Se unificó el trabajo directamente sobre `Github/Stickers-con-Sonido-by-IvanMY/`.
-   - `android-app/local.properties`, `android-app/keystore.properties` y `android-app/app/release-keystore.jks` están en su sitio (ignorados por `.gitignore`).
-   - El residuo obsoleto `file_paths.xml` y la carpeta duplicada anterior fueron eliminados.
+2. **Unificación de carpetas entre equipos:**
+   - Tanto en el PC principal como en el notebook se trabaja directamente sobre `Github\Stickers-con-Sonido-by-IvanMY\`.
+   - En el PC principal, `android-app/local.properties`, `android-app/keystore.properties` y `android-app/app/release-keystore.jks` ya están en su sitio (ignorados por `.gitignore`), y tanto el residuo obsoleto `file_paths.xml` como la carpeta duplicada anterior fueron eliminados. *(Si se compila o firma release desde el notebook, asegurarse de tener también allí esos 3 archivos locales ignorados por Git).*
 3. **Estado de distribución web (itch.io):**
    - Página publicada y visible en modo descarga Android (`Stickers-con-Sonido-v1.7.0.apk`), con lema corto en inglés, descripción HTML bilingüe ES/EN y Custom CSS adaptado en colores IvànMY (`3,613` caracteres, corregido para móvil con `column-reverse`, `width: 100%` en miniaturas de capturas y margen superior). *Falta confirmación visual del usuario tras pegar la última versión del CSS y eventual reemplazo del APK cuando se recompile con el commit `7da3b3b`.*
 
@@ -139,8 +141,8 @@ Stickers-con-Sonido-by-IvanMY/
 
 ## 5. Tareas pendientes y próximos pasos
 
-1. **Subir `AGENTS.md` a `origin/main`:** hacer commit y push de `AGENTS.md` para que el notebook y este PC compartan exactamente el mismo archivo de contexto al hacer `git pull`.
-2. **Validar compilación y tests en este PC desde `android-app/`:**
+1. **Subir la actualización de `AGENTS.md` a `origin/main`:** hacer commit y push para mantener ambos equipos sincronizados con las dos rutas.
+2. **Validar compilación y tests desde `android-app/`:**
    ```powershell
    .\gradlew.bat testDebugUnitTest assembleRelease
    ```
