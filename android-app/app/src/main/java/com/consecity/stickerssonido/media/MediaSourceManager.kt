@@ -1,6 +1,7 @@
 package com.consecity.stickerssonido.media
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -11,7 +12,12 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import com.yausername.youtubedl_android.mapper.VideoInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URL
+import java.net.URLDecoder
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -24,7 +30,8 @@ data class RemoteMediaInfo(
     val thumbnailUrl: String?,
     val previewStreamUrl: String?,
     val previewHeaders: Map<String, String>,
-    val localPreviewFile: File? = null
+    val localPreviewFile: File? = null,
+    val isStillImage: Boolean = false
 )
 
 enum class LocalKind { VIDEO, IMAGE, AUDIO }
@@ -40,7 +47,44 @@ data class LocalMediaInfo(
 
 object MediaSourceManager {
 
+    private const val MAX_REMOTE_IMAGE_BYTES = 25 * 1024 * 1024
+    private const val DESKTOP_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+
     private val URL_REGEX = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+
+    private fun parseQueryParams(rawQuery: String?): Map<String, String> {
+        if (rawQuery.isNullOrBlank()) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (pair in rawQuery.split('&')) {
+            if (pair.isBlank()) continue
+            val idx = pair.indexOf('=')
+            val key = if (idx >= 0) pair.substring(0, idx) else pair
+            val value = if (idx >= 0) pair.substring(idx + 1) else ""
+            val decKey = runCatching { URLDecoder.decode(key, "UTF-8") }.getOrDefault(key)
+            val decVal = runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
+            if (decKey.isNotBlank() && !out.containsKey(decKey)) {
+                out[decKey] = decVal
+            }
+        }
+        return out
+    }
+
+    private fun parseUriParts(rawUrl: String): Triple<String, String, Map<String, String>> {
+        val uri = runCatching { URI(rawUrl.trim()) }.getOrNull()
+        if (uri != null && !uri.host.isNullOrBlank()) {
+            return Triple(
+                uri.host.lowercase(Locale.ROOT),
+                uri.path?.lowercase(Locale.ROOT).orEmpty(),
+                parseQueryParams(uri.rawQuery)
+            )
+        }
+        val androidUri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull()
+        val host = runCatching { androidUri?.host?.lowercase(Locale.ROOT) }.getOrNull().orEmpty()
+        val path = runCatching { androidUri?.path?.lowercase(Locale.ROOT) }.getOrNull().orEmpty()
+        val rawQ = runCatching { androidUri?.encodedQuery }.getOrNull()
+        return Triple(host, path, parseQueryParams(rawQ))
+    }
 
     fun extractUrl(rawText: String?): String? {
         if (rawText.isNullOrBlank()) return null
@@ -66,6 +110,262 @@ object MediaSourceManager {
 
     fun isTikTokUrl(url: String): Boolean = url.lowercase(Locale.ROOT).contains("tiktok.com")
 
+    fun isSocialVideoPlatform(url: String): Boolean {
+        val l = url.lowercase(Locale.ROOT)
+        return l.contains("youtube.com") || l.contains("youtu.be") ||
+            l.contains("instagram.com") || l.contains("facebook.com") ||
+            l.contains("fb.watch") || l.contains("tiktok.com") ||
+            l.contains("twitter.com") || l.contains("x.com")
+    }
+
+    private fun isGoogleDomain(host: String): Boolean {
+        return host == "google.com" || host.endsWith(".google.com") ||
+            Regex("""(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$""").matches(host)
+    }
+
+    private fun isGoogleShortLink(host: String): Boolean {
+        return host == "images.app.goo.gl" || host == "goo.gl" || host == "share.google" || host == "g.co"
+    }
+
+    private fun isGoogleImageCdn(host: String): Boolean {
+        return (host.startsWith("encrypted-tbn") && host.endsWith(".gstatic.com")) ||
+            host.endsWith(".googleusercontent.com")
+    }
+
+    private fun hasDirectImageExtension(url: String): Boolean {
+        val (_, path, _) = parseUriParts(url)
+        val cleanPath = path.ifBlank { url.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT) }
+        return cleanPath.endsWith(".jpg") || cleanPath.endsWith(".jpeg") || cleanPath.endsWith(".png") ||
+            cleanPath.endsWith(".webp") || cleanPath.endsWith(".gif") || cleanPath.endsWith(".bmp") ||
+            cleanPath.endsWith(".avif")
+    }
+
+    fun isLikelyImageLink(url: String): Boolean {
+        val (host, path, _) = parseUriParts(url)
+        if (isGoogleImageCdn(host) || isGoogleShortLink(host)) return true
+        if (isGoogleDomain(host) && (path.startsWith("/imgres") || path.startsWith("/url"))) return true
+        return hasDirectImageExtension(url)
+    }
+
+    /** Extrae la URL directa de imagen desde enlaces de Google Images (imgres, url o CDN). */
+    fun extractGoogleImageCandidate(rawUrl: String): String? {
+        val (host, path, query) = parseUriParts(rawUrl)
+        if (isGoogleDomain(host)) {
+            if (path.startsWith("/imgres")) {
+                return query["imgurl"]?.takeIf { it.startsWith("http", ignoreCase = true) }
+            }
+            if (path.startsWith("/url")) {
+                val target = query["url"] ?: query["q"]
+                if (!target.isNullOrBlank() && target.startsWith("http", ignoreCase = true)) {
+                    return extractGoogleImageCandidate(target) ?: target
+                }
+            }
+        }
+        return null
+    }
+
+    private data class ImageDownloadSpec(
+        val primaryUrl: String,
+        val referer: String? = null,
+        val fallbackUrl: String? = null
+    )
+
+    private fun resolveImageCandidates(rawUrl: String): ImageDownloadSpec {
+        var current = rawUrl.trim()
+        val (initialHost, _, _) = parseUriParts(current)
+
+        if (isGoogleShortLink(initialHost)) {
+            current = MediaSniffer.resolveRedirects(current)
+            val (afterHost, _, _) = parseUriParts(current)
+            if (isGoogleShortLink(afterHost)) {
+                fetchGoogleShortLinkTarget(current)?.let { current = it }
+            }
+        }
+
+        val (host, path, query) = parseUriParts(current)
+        if (isGoogleDomain(host) && path.startsWith("/imgres")) {
+            val imgUrl = query["imgurl"]?.takeIf { it.startsWith("http", ignoreCase = true) }
+            val refUrl = query["imgrefurl"]?.takeIf { it.startsWith("http", ignoreCase = true) }
+            val tbnId = query["tbnid"]?.takeIf { it.isNotBlank() }
+            val tbnFallback = tbnId?.let { "https://encrypted-tbn0.gstatic.com/images?q=tbn:$it" }
+            if (imgUrl != null) {
+                return ImageDownloadSpec(primaryUrl = imgUrl, referer = refUrl, fallbackUrl = tbnFallback)
+            }
+            if (tbnFallback != null) {
+                return ImageDownloadSpec(primaryUrl = tbnFallback)
+            }
+        }
+
+        val unwrapped = extractGoogleImageCandidate(current)
+        if (unwrapped != null) {
+            return ImageDownloadSpec(primaryUrl = unwrapped)
+        }
+        return ImageDownloadSpec(primaryUrl = current)
+    }
+
+    private fun fetchGoogleShortLinkTarget(shortUrl: String): String? {
+        val html = httpGetText(shortUrl) ?: return null
+        val imgresMatch = Regex("""https?://(?:www\.)?google\.[^"'\s<>]+/imgres\?[^"'\s<>]+""").find(html)
+        if (imgresMatch != null) return imgresMatch.value.replace("&amp;", "&")
+        val ogImage = Regex("""property=["']og:image["']\s+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE).find(html)
+            ?: Regex("""content=["']([^"']+)["']\s+property=["']og:image["']""", RegexOption.IGNORE_CASE).find(html)
+        return ogImage?.groupValues?.getOrNull(1)?.replace("&amp;", "&")
+    }
+
+    private fun httpGetText(url: String): String? {
+        return runCatching {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("User-Agent", DESKTOP_UA)
+            }
+            try {
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } else null
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    private suspend fun tryProbeAndDownloadRemoteImage(
+        context: Context,
+        cleanUrl: String,
+        onProgress: (Int, String) -> Unit
+    ): RemoteMediaInfo? {
+        onProgress(20, "Descargando imagen del link...")
+        val downloaded = withContext(Dispatchers.IO) {
+            val spec = resolveImageCandidates(cleanUrl)
+            val attempts = buildList {
+                add(spec.primaryUrl to spec.referer)
+                if (!spec.referer.isNullOrBlank()) {
+                    add(spec.primaryUrl to null)
+                }
+                if (!spec.fallbackUrl.isNullOrBlank()) {
+                    add(spec.fallbackUrl to "https://www.google.com/")
+                }
+            }.distinct()
+
+            var savedFile: File? = null
+            for ((candUrl, ref) in attempts) {
+                savedFile = downloadImageToCache(context, candUrl, ref)
+                if (savedFile != null) break
+            }
+            savedFile
+        } ?: return null
+
+        val localMeta = inspectLocalFile(downloaded, "Imagen web", "")
+        onProgress(100, "Imagen lista")
+        return RemoteMediaInfo(
+            url = cleanUrl,
+            title = "Imagen web",
+            durationSec = localMeta.durationSec,
+            extractor = "Imagen web",
+            thumbnailUrl = null,
+            previewStreamUrl = null,
+            previewHeaders = emptyMap(),
+            localPreviewFile = downloaded,
+            isStillImage = (localMeta.kind == LocalKind.IMAGE)
+        )
+    }
+
+    private fun downloadImageToCache(context: Context, url: String, referer: String?): File? {
+        var current = url
+        var redirects = 0
+        while (redirects < 5) {
+            val conn = runCatching {
+                (URL(current).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    setRequestProperty("User-Agent", DESKTOP_UA)
+                    setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    if (!referer.isNullOrBlank()) {
+                        setRequestProperty("Referer", referer)
+                    }
+                }
+            }.getOrNull() ?: return null
+
+            var nextUrl: String? = null
+            try {
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val loc = conn.getHeaderField("Location")
+                    if (!loc.isNullOrBlank()) {
+                        nextUrl = URL(URL(current), loc).toString()
+                    }
+                }
+                if (nextUrl != null) {
+                    current = nextUrl
+                    redirects++
+                    continue
+                }
+                if (code !in 200..299) return null
+
+                val contentType = conn.contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val isImageMime = contentType.startsWith("image/")
+                val isBinaryFallback = (contentType.isBlank() || contentType == "application/octet-stream") &&
+                    hasDirectImageExtension(current)
+                if (!isImageMime && !isBinaryFallback) return null
+
+                val rawBytes = conn.inputStream.use { input ->
+                    val baos = ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        total += read
+                        if (total > MAX_REMOTE_IMAGE_BYTES) return null
+                        baos.write(buf, 0, read)
+                    }
+                    baos.toByteArray()
+                }
+                if (rawBytes.size < 64) return null
+
+                val ext = mimeToExt(contentType).takeIf { it != "bin" }
+                    ?: current.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif") }
+                    ?: "jpg"
+
+                if (ext == "gif") {
+                    val outGif = TempWorkDir.imagePreviewFile(context, "gif")
+                    outGif.writeBytes(rawBytes)
+                    return outGif
+                }
+
+                // Decodificar imagen para validar y normalizar formatos WebP/AVIF/BMP a PNG compatible con FFmpeg
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+                return if (ext == "jpg" || ext == "jpeg" || ext == "png") {
+                    val outFile = TempWorkDir.imagePreviewFile(context, if (ext == "jpeg") "jpg" else ext)
+                    outFile.writeBytes(rawBytes)
+                    outFile
+                } else {
+                    val bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return null
+                    try {
+                        val outPng = TempWorkDir.imagePreviewFile(context, "png")
+                        outPng.outputStream().use { os ->
+                            bmp.compress(Bitmap.CompressFormat.PNG, 100, os)
+                        }
+                        outPng
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
+            } catch (_: Throwable) {
+                return null
+            } finally {
+                conn.disconnect()
+            }
+        }
+        return null
+    }
+
     suspend fun probeRemoteUrl(
         context: Context,
         rawUrl: String,
@@ -74,6 +374,16 @@ object MediaSourceManager {
     ): RemoteMediaInfo {
         TempWorkDir.purgePreview(context)
         val cleanUrl = normalizeUrl(rawUrl)
+
+        // 0) Enlaces de imágenes de Google o URLs directas de imagen
+        if (!isSocialVideoPlatform(cleanUrl) && isLikelyImageLink(cleanUrl)) {
+            val imageResult = tryProbeAndDownloadRemoteImage(context, cleanUrl, onProgress)
+            if (imageResult != null) return imageResult
+            val (host, _, _) = parseUriParts(cleanUrl)
+            if (isGoogleDomain(host) || isGoogleShortLink(host) || isGoogleImageCdn(host)) {
+                throw IllegalStateException("No se pudo descargar la imagen de ese link de Google. Prueba copiando la imagen directamente o usando 'Examinar'.")
+            }
+        }
 
         // 1) Instagram o Facebook: intentar extracción directa MP4 sin login primero
         if (isInstagramUrl(cleanUrl) || isFacebookUrl(cleanUrl)) {
@@ -136,18 +446,25 @@ object MediaSourceManager {
             cleanUrl
         }
 
-        val info = withContext(Dispatchers.IO) {
-            try {
-                YoutubeDL.getInstance().getInfo(buildProbeRequest(effectiveUrl))
-            } catch (firstErr: Throwable) {
-                onProgress(45, "Actualizando motor de links y reintentando...")
-                runCatching { YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE) }
+        val info: VideoInfo = try {
+            withContext(Dispatchers.IO) {
                 try {
                     YoutubeDL.getInstance().getInfo(buildProbeRequest(effectiveUrl))
-                } catch (secondErr: Throwable) {
-                    throw friendlyRemoteError(cleanUrl, secondErr)
+                } catch (firstErr: Throwable) {
+                    onProgress(45, "Actualizando motor de links y reintentando...")
+                    runCatching { YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE) }
+                    try {
+                        YoutubeDL.getInstance().getInfo(buildProbeRequest(effectiveUrl))
+                    } catch (secondErr: Throwable) {
+                        throw friendlyRemoteError(cleanUrl, secondErr)
+                    }
                 }
             }
+        } catch (ytErr: Throwable) {
+            if (!isSocialVideoPlatform(cleanUrl)) {
+                tryProbeAndDownloadRemoteImage(context, cleanUrl, onProgress)?.let { return it }
+            }
+            throw ytErr
         }
 
         val duration = max(0.0, info.duration.toDouble())
@@ -278,8 +595,9 @@ object MediaSourceManager {
         existingPreviewFile: File? = null,
         onProgress: (Float, String) -> Unit
     ): Pair<File, Boolean> {
-        if (existingPreviewFile != null && existingPreviewFile.exists() && existingPreviewFile.length() > 1024L) {
-            val dest = File(workDir, "reused_preview.mp4")
+        if (existingPreviewFile != null && existingPreviewFile.exists() && existingPreviewFile.length() > 64L) {
+            val ext = existingPreviewFile.extension.ifBlank { "mp4" }
+            val dest = File(workDir, "reused_preview.$ext")
             withContext(Dispatchers.IO) {
                 existingPreviewFile.copyTo(dest, overwrite = true)
             }

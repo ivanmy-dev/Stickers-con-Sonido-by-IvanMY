@@ -781,6 +781,16 @@
                                     android:layout_height="match_parent"
                                     android:layout_gravity="center" />
 
+                                <ImageView
+                                    android:id="@+id/sourceImageView"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:layout_gravity="center"
+                                    android:adjustViewBounds="true"
+                                    android:contentDescription="@string/desc_sticker_preview"
+                                    android:scaleType="fitCenter"
+                                    android:visibility="gone" />
+
                                 <com.consecity.stickerssonido.ui.CropOverlayView
                                     android:id="@+id/cropOverlay"
                                     android:layout_width="match_parent"
@@ -797,6 +807,12 @@
                             </FrameLayout>
 
                             <!-- Línea de reproducción justo sobre la barra de duración -->
+                            <LinearLayout
+                                android:id="@+id/videoTimelineControls"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical">
+
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
@@ -872,6 +888,7 @@
                                     android:textColor="@color/ivan_text_main"
                                     android:textSize="12sp"
                                     android:textStyle="bold" />
+                            </LinearLayout>
                             </LinearLayout>
                         </LinearLayout>
 
@@ -1175,7 +1192,7 @@
                                         android:id="@+id/etPublisher"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:text="Stickers con Sonido"
+                                        android:text="by IvànMY"
                                         android:textColor="@color/ivan_text_main" />
                                 </com.google.android.material.textfield.TextInputLayout>
                             </LinearLayout>

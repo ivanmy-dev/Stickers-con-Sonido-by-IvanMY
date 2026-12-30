@@ -60,8 +60,8 @@ object StickerConverter {
         cropOffsetX: Float = 0.0f,
         cropOffsetY: Float = 0.0f,
         muteAudio: Boolean = false,
-        packName: String = "Stickers con sonido",
-        publisher: String = "App Móvil",
+        packName: String = "Stickers con Sonido",
+        publisher: String = "by IvànMY",
         visualAlreadyTrimmed: Boolean = false,
         onStatus: (String) -> Unit = {}
     ): StickerResult {

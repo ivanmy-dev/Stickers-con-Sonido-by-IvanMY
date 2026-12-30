@@ -414,9 +414,26 @@
     });
   } catch (_) {}
 
-  function detectSyncStatus() {
+  const bridgeBootMs = Date.now();
+  let cachedMeMod = null;
+  let cachedCcMod = null;
+  let weakModulesHooked = false;
+  let lastFallbackProbeMs = 0;
+
+  function ensureWeakModules() {
+    if (weakModulesHooked || typeof window.requireWeak !== "function") return;
+    weakModulesHooked = true;
+    try {
+      window.requireWeak("WAWebUserPrefsMeUser", (m) => { cachedMeMod = m; });
+      window.requireWeak("WAWebChatCollection", (m) => { cachedCcMod = m; });
+    } catch (_) {}
+  }
+
+  function detectSyncStatus(allowModuleProbe = true) {
     if (!navigator.onLine) return { ready: false, needsPairing: false, text: "Sin conexión a internet", progress: 0 };
     if (!hasLoader()) return { ready: false, needsPairing: false, text: "Cargando...", progress: 68 };
+
+    ensureWeakModules();
 
     const hasPane = !!document.querySelector("#pane-side, [data-testid='chat-list']");
     const bodyText = (document.body && document.body.innerText ? document.body.innerText : "").toLowerCase();
@@ -432,8 +449,15 @@
     let hasMe = false;
     let chatLen = 0;
     try {
-      const CC = ns("WAWebChatCollection");
-      const Me = ns("WAWebUserPrefsMeUser");
+      let CC = cachedCcMod;
+      let Me = cachedMeMod;
+      if (!Me && !CC && allowModuleProbe && typeof window.requireWeak !== "function" &&
+          document.readyState === "complete" && Date.now() - bridgeBootMs > 4000 &&
+          Date.now() - lastFallbackProbeMs > 2500) {
+        lastFallbackProbeMs = Date.now();
+        CC = ns("WAWebChatCollection");
+        Me = ns("WAWebUserPrefsMeUser");
+      }
       hasMe = !!(Me && (Me.getMaybeMePnUser?.() || Me.getMaybeMeLidUser?.()));
       chatLen = CC && CC.ChatCollection && CC.ChatCollection.length ? CC.ChatCollection.length : 0;
       if (hasMe && chatLen > 0) {
@@ -595,7 +619,7 @@
   try {
     const obs = new MutationObserver(() => {
       if (!lastKey || !lastKey.startsWith("true|")) {
-        const st = detectSyncStatus();
+        const st = detectSyncStatus(false);
         const key = `${st.ready}|${st.needsPairing}|${st.text}|${st.progress}`;
         if (key !== lastKey) {
           lastKey = key;

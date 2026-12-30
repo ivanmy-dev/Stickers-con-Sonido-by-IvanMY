@@ -2,6 +2,8 @@ package com.consecity.stickerssonido
 
 import android.app.Application
 import android.util.Log
+import com.consecity.stickerssonido.debug.AppErrorLog
+import com.consecity.stickerssonido.debug.ErrorReporter
 import com.consecity.stickerssonido.i18n.AppLocaleManager
 import com.consecity.stickerssonido.media.TempWorkDir
 import com.yausername.ffmpeg.FFmpeg
@@ -29,6 +31,7 @@ class StickerApp : Application() {
         super.onCreate()
         AppLocaleManager.applySavedLocale(this)
         TempWorkDir.purgeAll(this)
+        ErrorReporter.init(this)
 
         appScope.launch {
             try {
@@ -50,6 +53,7 @@ class StickerApp : Application() {
                 }
             } catch (e: Throwable) {
                 initError = e.message ?: e.toString()
+                AppErrorLog.e(TAG, "Error inicializando YoutubeDL/FFmpeg", e)
                 Log.e(TAG, "Error inicializando YoutubeDL/FFmpeg", e)
             }
         }

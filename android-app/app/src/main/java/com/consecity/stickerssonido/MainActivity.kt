@@ -3,6 +3,7 @@ package com.consecity.stickerssonido
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.ImageDecoder
@@ -101,6 +102,9 @@ class MainActivity : AppCompatActivity() {
     private var activeConverterUrl: String? = null
 
     private var sourceDurationSec: Double = 0.0
+    private var sourceVisualWidth: Int = 0
+    private var sourceVisualHeight: Int = 0
+    private var autoMutedForStillImage: Boolean = false
     private var isSourcePreviewPrepared: Boolean = false
     private var lastSeekAtMs: Long = 0L
     private var ignorePlayheadUpdatesUntilMs: Long = 0L
@@ -354,8 +358,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         pauseSourceVideoPreview()
+        stopStickerPlayback()
         stopWaLoadingDots()
         super.onPause()
+    }
+
+    override fun onStop() {
+        pauseSourceVideoPreview()
+        stopStickerPlayback()
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -930,8 +941,8 @@ class MainActivity : AppCompatActivity() {
             val isCrop = checkedId == R.id.btnFitCrop
             binding.cropOverlay.visibility = if (isCrop) View.VISIBLE else View.GONE
             if (isCrop) {
-                val vw = previewMpRef?.videoWidth ?: 0
-                val vh = previewMpRef?.videoHeight ?: 0
+                val vw = previewMpRef?.videoWidth?.takeIf { it > 0 } ?: sourceVisualWidth
+                val vh = previewMpRef?.videoHeight?.takeIf { it > 0 } ?: sourceVisualHeight
                 if (vw > 0 && vh > 0) {
                     binding.cropOverlay.setVideoAspect(vw, vh, resetBox = false)
                 }
@@ -953,6 +964,10 @@ class MainActivity : AppCompatActivity() {
         pauseSourceVideoPreview()
         isSourcePreviewPrepared = false
         previewMpRef = null
+        sourceVisualWidth = 0
+        sourceVisualHeight = 0
+        binding.sourceImageView.setImageDrawable(null)
+        binding.sourceImageView.visibility = View.GONE
         runCatching { binding.sourceVideoView.stopPlayback() }
     }
 
@@ -973,9 +988,14 @@ class MainActivity : AppCompatActivity() {
         isSourcePreviewPrepared = false
         previewMpRef = null
         binding.sourceVideoContainer.visibility = View.VISIBLE
+        binding.videoTimelineControls.visibility = View.VISIBLE
+        binding.sourceImageView.setImageDrawable(null)
+        binding.sourceImageView.visibility = View.GONE
+        binding.sourceVideoView.visibility = View.VISIBLE
         binding.pbVideoLoading.visibility = View.VISIBLE
         binding.btnPreviewPlayPause.text = getString(R.string.btn_play)
         binding.sourceVideoView.setBackgroundColor(Color.BLACK)
+        binding.editorSectionToggle.check(R.id.btnTabTime)
 
         if (knownDurationSec > 0.0) {
             configureTimeline(knownDurationSec)
@@ -985,6 +1005,8 @@ class MainActivity : AppCompatActivity() {
 
         binding.sourceVideoView.setOnPreparedListener { mp ->
             previewMpRef = mp
+            sourceVisualWidth = mp.videoWidth
+            sourceVisualHeight = mp.videoHeight
             binding.pbVideoLoading.visibility = View.GONE
             binding.sourceVideoView.setBackgroundColor(Color.TRANSPARENT)
             isSourcePreviewPrepared = true
@@ -1423,6 +1445,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun decodeSampledPreviewBitmap(file: File, maxDim: Int = 1024): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
+    }
+
+    private fun setupStillImagePreview(bitmap: Bitmap?, width: Int, height: Int) {
+        pauseSourceVideoPreview()
+        isSourcePreviewPrepared = false
+        previewMpRef = null
+        sourceVisualWidth = width
+        sourceVisualHeight = height
+        binding.sourceVideoContainer.visibility = View.VISIBLE
+        binding.pbVideoLoading.visibility = View.GONE
+        binding.sourceVideoView.visibility = View.GONE
+        binding.videoTimelineControls.visibility = View.GONE
+        binding.sourceImageView.visibility = View.VISIBLE
+        binding.sourceImageView.setImageBitmap(bitmap)
+        if (width > 0 && height > 0) {
+            binding.cropOverlay.setVideoAspect(width, height, resetBox = true)
+        }
+        binding.editorSectionToggle.check(R.id.btnTabCrop)
+    }
+
+    private fun applyStillImageAudioDefaults(isStillImage: Boolean) {
+        if (isStillImage) {
+            if (localAudioUri == null && !binding.swMuteAudio.isChecked) {
+                binding.swMuteAudio.isChecked = true
+                autoMutedForStillImage = true
+            }
+        } else if (autoMutedForStillImage) {
+            autoMutedForStillImage = false
+            if (localAudioUri == null && !binding.swMuteVideoOriginal.isChecked) {
+                binding.swMuteAudio.isChecked = false
+            }
+        }
+    }
+
     private fun onVisualUriSelected(uri: Uri) {
         stopSourceVideoBeforePurge()
         TempWorkDir.purgePreview(this)
@@ -1434,20 +1500,24 @@ class MainActivity : AppCompatActivity() {
 
         binding.sendSuccessBox.visibility = View.GONE
         lifecycleScope.launch {
-            val info = withContext(Dispatchers.IO) {
+            val (info, previewBmp) = withContext(Dispatchers.IO) {
                 TempWorkDir.withTempDir(this@MainActivity) { dir ->
-                    MediaSourceManager.copyUriToWorkDir(this@MainActivity, uri, dir, "probe")
+                    val localInfo = MediaSourceManager.copyUriToWorkDir(this@MainActivity, uri, dir, "probe")
+                    val bmp = if (localInfo.kind == LocalKind.IMAGE) {
+                        decodeSampledPreviewBitmap(localInfo.file)
+                    } else null
+                    localInfo to bmp
                 }
             }
             refreshCacheInfo()
             localVisualIsStillImage = info.kind == LocalKind.IMAGE
             binding.swStillMode.isChecked = localVisualIsStillImage
+            applyStillImageAudioDefaults(localVisualIsStillImage)
 
             if (!localVisualIsStillImage) {
                 setupSourceVideoPreview(uri, emptyMap(), info.durationSec)
             } else {
-                pauseSourceVideoPreview()
-                binding.sourceVideoContainer.visibility = View.GONE
+                setupStillImagePreview(previewBmp, info.width, info.height)
             }
             setEditorUnlocked(true, expandOnUnlock = true)
             setEditorExpanded(true)
@@ -1462,6 +1532,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun onAudioUriSelected(uri: Uri) {
         localAudioUri = uri
+        autoMutedForStillImage = false
         binding.extraAudioRow.visibility = View.VISIBLE
         binding.swMuteAudio.isChecked = false
         binding.swMuteVideoOriginal.isChecked = true
@@ -1504,11 +1575,20 @@ class MainActivity : AppCompatActivity() {
                 remoteInfo = info
                 localVisualUri = null
                 localVisualIsStillImage = false
-                binding.swStillMode.isChecked = false
+                binding.swStillMode.isChecked = info.isStillImage
+                applyStillImageAudioDefaults(info.isStillImage)
                 activeConverterUrl = null
                 setConverterTabUnlocked(false)
 
                 when {
+                    info.isStillImage && info.localPreviewFile != null && info.localPreviewFile.exists() -> {
+                        val (bmp, bounds) = withContext(Dispatchers.IO) {
+                            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeFile(info.localPreviewFile.absolutePath, opts)
+                            decodeSampledPreviewBitmap(info.localPreviewFile) to opts
+                        }
+                        setupStillImagePreview(bmp, bounds.outWidth, bounds.outHeight)
+                    }
                     info.localPreviewFile != null && info.localPreviewFile.exists() -> {
                         setupSourceVideoPreview(
                             Uri.fromFile(info.localPreviewFile),
@@ -1575,22 +1655,23 @@ class MainActivity : AppCompatActivity() {
         } else {
             FitMode.AJUSTAR
         }
-        val stillMode = binding.swStillMode.isChecked
+        val matchedRemote = remoteInfo?.takeIf {
+            typedUrl != null && MediaSourceManager.normalizeUrl(typedUrl) == it.url
+        }
+        val sourceIsStillImage = (localVisualUri != null && localVisualIsStillImage) ||
+            (localVisualUri == null && matchedRemote?.isStillImage == true)
+        val stillMode = binding.swStillMode.isChecked || sourceIsStillImage
         val muteVideoOriginal = binding.swMuteVideoOriginal.isChecked
         val muteFullSticker = binding.swMuteAudio.isChecked
-        if (muteVideoOriginal && !muteFullSticker && localAudioUri == null) {
+        val muteAudio = muteFullSticker || (sourceIsStillImage && localAudioUri == null)
+        if (muteVideoOriginal && !muteAudio && localAudioUri == null) {
             toast(getString(R.string.toast_muted_need_audio))
             return
         }
-        val muteAudio = muteFullSticker
         val cropRect = if (fitMode == FitMode.RECORTAR) binding.cropOverlay.getNormalizedCropRect() else null
         val packName = binding.etPackName.text?.toString().orEmpty()
         val publisher = binding.etPublisher.text?.toString().orEmpty()
         val autoSend = binding.swAutoSend.isChecked && waBridge.connectionState.value.isReady
-
-        val matchedRemote = remoteInfo?.takeIf {
-            typedUrl != null && MediaSourceManager.normalizeUrl(typedUrl) == it.url
-        }
 
         binding.sendSuccessBox.visibility = View.GONE
         lifecycleScope.launch {
@@ -1788,6 +1869,13 @@ class MainActivity : AppCompatActivity() {
             tempAudio.delete()
             AppErrorLog.e("Audio", "Error reproduciendo audio del sticker", e)
             toast(getString(R.string.toast_audio_play_err, e.message.orEmpty()))
+        }
+    }
+
+    private fun stopStickerPlayback() {
+        stopPreviewAudio()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            (binding.ivStickerPreview.drawable as? AnimatedImageDrawable)?.stop()
         }
     }
 

@@ -59,8 +59,17 @@ class WhatsAppWebViewBridge(private val context: Context) {
     private var mainFrameErrorRetries: Int = 0
     private var moduleRecoveryReloads: Int = 0
     private var lastLoggedMainFrameError: String? = null
-    private var lastLoggedConsoleIssue: String? = null
+    private val loggedConsoleIssues = LinkedHashSet<String>()
     private var hadLoadOrModuleError: Boolean = false
+
+    private fun recordConsoleInfoOnce(key: String, line: Int, message: String) {
+        if (loggedConsoleIssues.contains(key)) return
+        if (loggedConsoleIssues.size >= 40) {
+            loggedConsoleIssues.clear()
+        }
+        loggedConsoleIssues.add(key)
+        AppErrorLog.i("WAConsole", "L$line: ${message.take(160)}")
+    }
 
     fun hadRecentLoadIssue(): Boolean = hadLoadOrModuleError
 
@@ -288,7 +297,8 @@ class WhatsAppWebViewBridge(private val context: Context) {
                                 moduleRecoveryReloads++
                                 mainHandler.postDelayed({
                                     val wv = attachedWebView
-                                    if (wv != null && !_connectionState.value.isReady && isNetworkAvailable()) {
+                                    val cur = _connectionState.value
+                                    if (wv != null && !cur.isReady && !cur.needsPairing && isNetworkAvailable()) {
                                         _connectionState.value = WaConnectionState(
                                             isReady = false,
                                             statusText = "Cargando...",
@@ -297,22 +307,23 @@ class WhatsAppWebViewBridge(private val context: Context) {
                                         )
                                         wv.loadUrl(WA_URL)
                                     }
-                                }, 1800L)
+                                }, 5500L)
                             }
                         }
-                        val logKey = "unresolved:${m.take(80)}"
-                        if (lastLoggedConsoleIssue != logKey) {
-                            lastLoggedConsoleIssue = logKey
-                            AppErrorLog.i("WAConsole", "L${cmMsg.lineNumber()}: ${m.take(160)}")
-                        }
+                        val normalizedKey = "unresolved:" + m
+                            .replace("ErrorUtils caught an error:", "")
+                            .replace(Regex("\\s+"), " ")
+                            .trim()
+                            .take(90)
+                        recordConsoleInfoOnce(normalizedKey, cmMsg.lineNumber(), m)
                     } else if (!noisyCsp) {
                         if (m.contains("WorkerGlobalScope", ignoreCase = true) ||
                             m.contains("importScripts", ignoreCase = true) ||
                             m.contains("Minified invariant", ignoreCase = true)) {
                             AppErrorLog.e("WAConsole", "L${cmMsg.lineNumber()}: ${m.take(200)}")
-                        } else if (lastLoggedConsoleIssue != m.take(80)) {
-                            lastLoggedConsoleIssue = m.take(80)
-                            AppErrorLog.i("WAConsole", "L${cmMsg.lineNumber()}: ${m.take(160)}")
+                        } else {
+                            val normalizedKey = m.replace(Regex("\\s+"), " ").trim().take(90)
+                            recordConsoleInfoOnce(normalizedKey, cmMsg.lineNumber(), m)
                         }
                     }
                 }
@@ -485,7 +496,7 @@ class WhatsAppWebViewBridge(private val context: Context) {
         moduleRecoveryReloads = 0
         pendingNetworkRecovery = false
         lastLoggedMainFrameError = null
-        lastLoggedConsoleIssue = null
+        loggedConsoleIssues.clear()
         _connectionState.value = WaConnectionState(false, "Cargando...", needsPairing = false, progress = 8)
         mainHandler.post { webView.loadUrl(WA_URL) }
     }
