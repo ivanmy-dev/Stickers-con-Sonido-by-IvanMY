@@ -6,7 +6,6 @@ import com.consecity.stickerssonido.debug.AppErrorLog
 import com.consecity.stickerssonido.debug.ErrorReporter
 import com.consecity.stickerssonido.i18n.AppLocaleManager
 import com.consecity.stickerssonido.media.TempWorkDir
-import com.consecity.stickerssonido.update.AppUpdater
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +31,6 @@ class StickerApp : Application() {
         super.onCreate()
         AppLocaleManager.applySavedLocale(this)
         TempWorkDir.purgeAll(this)
-        AppUpdater.purgeCachedUpdates(this)
         ErrorReporter.init(this)
 
         appScope.launch {

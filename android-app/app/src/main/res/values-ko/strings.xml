@@ -158,10 +158,4 @@
     <string name="toast_engine_update_err">엔진 업데이트 오류: %1$s</string>
     <string name="err_engines_init_failed">엔진 초기화 실패: %1$s</string>
     <string name="err_engines_timeout">FFmpeg/yt-dlp 시작 시간 초과</string>
-    <string name="update_downloading_pct">업데이트 다운로드 중: %1$d%%</string>
-    <string name="update_ready_install">업데이트 설치 준비 완료</string>
-    <string name="btn_install_update">업데이트 설치</string>
-    <string name="btn_update_browser">브라우저에서 다운로드</string>
-    <string name="toast_allow_unknown_install">\'이 출처 허용\'을 켠 뒤 돌아와 설치하세요</string>
-    <string name="toast_update_download_err">앱 내 다운로드 실패: %1$s</string>
 </resources>

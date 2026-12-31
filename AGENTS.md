@@ -52,7 +52,7 @@ Stickers-con-Sonido-by-IvanMY/
         ├── release-keystore.jks               # [NO SUBIR A GIT] Llave de firma oficial
         └── src/
             ├── main/
-            │   ├── AndroidManifest.xml        # Permisos: INTERNET, ACCESS_NETWORK_STATE, FOREGROUND_SERVICE(_DATA_SYNC), REQUEST_INSTALL_PACKAGES + FileProvider (updates/)
+            │   ├── AndroidManifest.xml        # Permisos mínimos: INTERNET, ACCESS_NETWORK_STATE, FOREGROUND_SERVICE(_DATA_SYNC)
             │   ├── assets/wa_bridge.js        # Puente JS inyectado en web.whatsapp.com (detección de sesión, pairing por código, subida Ogg + envío WebP)
             │   ├── java/com/consecity/stickerssonido/
             │   │   ├── StickerApp.kt          # Aplica idioma guardado, purga sticker_work al iniciar e inicializa/actualiza yt-dlp + FFmpeg en IO
@@ -75,7 +75,7 @@ Stickers-con-Sonido-by-IvanMY/
             │   │   │   ├── CountryCodePicker.kt         # Selector buscable de código telefónico (Chile +56 por defecto, 0 permisos)
             │   │   │   ├── CropOverlayView.kt           # Recuadro 1:1 movible/redimensionable sobre la vista previa
             │   │   │   └── UnifiedTimelineView.kt       # Timeline unificada hasta 60s con marcadores de inicio/fin y aguja verde
-            │   │   ├── update/AppUpdater.kt             # Consulta GitHub Releases /latest, descarga/valida APK en cacheDir/updates y lanza instalador (con respaldo navegador)
+            │   │   ├── update/AppUpdater.kt             # Consulta GitHub Releases /latest y abre la URL oficial en el navegador
             │   │   └── wa/
             │   │       ├── WhatsAppWebViewBridge.kt     # WebView de escritorio Win/Chrome sobre web.whatsapp.com + monitor de red + recuperación
             │   │       ├── KeepAliveWebView.kt          # Mantiene WebView visible hacia Chromium al pasar brevemente a WhatsApp
@@ -83,8 +83,7 @@ Stickers-con-Sonido-by-IvanMY/
             │   ├── res/
             │   │   ├── layout/activity_main.xml         # Layout completo de las 2 pestañas (Crear sticker / Convertidor)
             │   │   ├── values/colors.xml & values-night/colors.xml # Paleta IvànMY
-            │   │   ├── values*/strings.xml              # 9 idiomas: es (default), en, pt, fr, de, it, ja, ko, zh-rCN
-            │   │   └── xml/file_paths.xml               # FileProvider limitado exclusivamente a cacheDir/updates/
+            │   │   └── values*/strings.xml              # 9 idiomas: es (default), en, pt, fr, de, it, ja, ko, zh-rCN
             └── test/java/com/consecity/stickerssonido/
                 ├── debug/ErrorReporterTest.kt
                 ├── i18n/AppLocaleManagerTest.kt
@@ -116,12 +115,12 @@ Stickers-con-Sonido-by-IvanMY/
    - Reproducción sincronizada del sticker creado (`Reproducir sticker`), deteniendo audio y animación automáticamente en `onPause()` / `onStop()` al minimizar o salir de la app.
 4. **Internacionalización (`AppLocaleManager`) y actualizador (`AppUpdater`):**
    - Selector `ES ▾` en la cabecera superior para 9 idiomas (español por defecto).
-   - Check de actualización en `GitHub Releases /latest` al iniciar: bloquea el flujo con card centrada obligatoria si existe una versión mayor; descarga el APK dentro de `cacheDir/updates/`, valida que provenga de GitHub HTTPS y coincida con `BuildConfig.APPLICATION_ID`, lanza el instalador de Android y purga `cacheDir/updates/` al siguiente inicio (con respaldo para descargar en el navegador).
+   - Check de actualización en `GitHub Releases /latest` al iniciar: bloquea el flujo con card centrada obligatoria si existe una versión mayor; abre la descarga oficial en el navegador del sistema.
 5. **Diagnóstico:**
    - `AppErrorLog` en memoria con botones Ver/Ocultar, Copiar y Limpiar, más `ErrorReporter` que envía errores reales y crashes sanitizados en segundo plano al Worker `https://stickers-log-relay.ivanmy-studios.workers.dev` (con el Webhook de Discord protegido como Secret en Cloudflare, sin permisos nuevos en el manifiesto).
 
 ### Reglas y decisiones de diseño que NO se deben romper
-- **Actualizador interno acotado (`REQUEST_INSTALL_PACKAGES` + `FileProvider`):** Se asumió expresamente el permiso `REQUEST_INSTALL_PACKAGES` únicamente para auto-actualizar desde Releases oficiales de `github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY` (estipulado en `README.md` y Release notes). `FileProvider` debe permanecer restringido exclusivamente a `cache-path="updates/"` en `res/xml/file_paths.xml`, validando origen HTTPS de GitHub y `packageName` del APK antes de instalar, y purgando `cacheDir/updates/` al iniciar en `StickerApp`.
+- **Sin permisos sensibles de instalación:** No volver a agregar `REQUEST_INSTALL_PACKAGES` ni `FileProvider` en `AndroidManifest.xml`; provocan falsos positivos de Play Protect/seguridad en Android al distribuir el APK por fuera de Play Store.
 - **Mismo keystore en todas las versiones:** Compilar los `assembleRelease` siempre con `android-app/keystore.properties` y `app/release-keystore.jks` para que los usuarios puedan actualizar encima sin perder la vinculación de WhatsApp. Nunca subir `.jks`, `keystore.properties`, `local.properties` ni `.apk` al código fuente en Git (solo adjuntar el APK como asset en GitHub Releases).
 - **Paleta oficial IvànMY (`colors.xml`):** Fondo exterior `#111111`, fondo principal `#262626`, tarjetas `#1A1A1A`, superficies `#2F2F2F` / `#3E3E39`, texto crema pastel `#F5F5DC` / `#DFDFC6` / `#CFCFC2` / `#9A9A8E`. El verde `#028C2D` / `#016E23` va **solo en detalles sutiles esenciales** (estado conectado, aguja verde de reproducción, porcentaje o acentos puntuales), nunca invadiendo toda la UI.
 - **Redacción pública (README / Releases / itch.io):** Mantener estilo natural ES/EN sin paréntesis explicativos en la prosa.
@@ -133,7 +132,6 @@ Stickers-con-Sonido-by-IvanMY/
 
 1. **Cambios implementados para `v1.8.0` (`versionCode = 23`):**
    - **Estabilidad de sesión WA al abrir:** `wa_bridge.js` exige chats reales o `hasMe` hidratado antes de marcar `ready = true` y tolera micro-re-renders (`< 6s`), `WhatsAppWebViewBridge.kt` cancela recargas pendientes al conectar, y `MainActivity.kt` mantiene `sessionReadyInUi` sin devolver al usuario a "Cargando...".
-   - **Actualizador interno (`AppUpdater` + `FileProvider`):** descarga con barra de progreso en `cacheDir/updates/`, valida dominio GitHub + `applicationId`, solicita `ACTION_MANAGE_UNKNOWN_APP_SOURCES` si falta permiso, lanza el instalador del sistema y borra el APK temporal al iniciar (`StickerApp`), manteniendo botón de respaldo en navegador.
    - **Reproducción en segundo plano:** `MainActivity.kt` (`onPause` / `onStop`) llama a `stopStickerPlayback()` para detener audio y animación del sticker al salir o minimizar la app.
    - **Imágenes desde Google y enlaces directos:** `TempWorkDir.kt`, `MediaSourceManager.kt`, `activity_main.xml` y `MainActivity.kt` resuelven links de Google Images, descargan y normalizan imágenes para FFmpeg, muestran vista previa + `CropOverlayView` 1:1 y evitan fallos de audio cuando no hay pista externa.
    - **Metadato WhatsApp:** `activity_main.xml` (`etPublisher`) y `StickerConverter.kt` usan `"by IvànMY"` para mostrar `Stickers con Sonido • by IvànMY`.
@@ -149,5 +147,5 @@ Stickers-con-Sonido-by-IvanMY/
 
 ## 5. Tareas pendientes y próximos pasos
 
-1. **Hacer `commit` y `push` en el PC principal** con los últimos cambios de estabilidad WA, actualizador interno y `README.md` / `AGENTS.md`.
+1. **Hacer `commit` y `push` en el PC principal** con los últimos cambios de estabilidad WA y `AGENTS.md`.
 2. **Publicar `v1.8.0` (`Stickers-con-Sonido-v1.8.0.apk`):** crear el Release `v1.8.0` en GitHub con el APK firmado adjunto y actualizar itch.io y el portafolio (`ivanmy-dev.github.io`).

@@ -158,10 +158,4 @@
     <string name="toast_engine_update_err">Engine-Update-Fehler: %1$s</string>
     <string name="err_engines_init_failed">Engine-Initialisierung fehlgeschlagen: %1$s</string>
     <string name="err_engines_timeout">Zeitüberschreitung beim Start von FFmpeg/yt-dlp</string>
-    <string name="update_downloading_pct">Update wird heruntergeladen: %1$d%%</string>
-    <string name="update_ready_install">Update bereit zur Installation</string>
-    <string name="btn_install_update">Update installieren</string>
-    <string name="btn_update_browser">Im Browser herunterladen</string>
-    <string name="toast_allow_unknown_install">Aktiviere \'Aus dieser Quelle zulassen\' und kehre zurück</string>
-    <string name="toast_update_download_err">Interner Download fehlgeschlagen: %1$s</string>
 </resources>

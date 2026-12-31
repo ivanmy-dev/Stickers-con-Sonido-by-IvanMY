@@ -158,10 +158,4 @@
     <string name="toast_engine_update_err">Error updating engine: %1$s</string>
     <string name="err_engines_init_failed">Engine initialization failed: %1$s</string>
     <string name="err_engines_timeout">Timed out starting FFmpeg/yt-dlp</string>
-    <string name="update_downloading_pct">Downloading update: %1$d%%</string>
-    <string name="update_ready_install">Update ready to install</string>
-    <string name="btn_install_update">Install update</string>
-    <string name="btn_update_browser">Download in browser</string>
-    <string name="toast_allow_unknown_install">Enable \'Allow from this source\' and return to install</string>
-    <string name="toast_update_download_err">Could not download in-app: %1$s</string>
 </resources>

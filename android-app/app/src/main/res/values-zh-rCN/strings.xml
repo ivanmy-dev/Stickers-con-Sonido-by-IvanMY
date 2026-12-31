@@ -158,10 +158,4 @@
     <string name="toast_engine_update_err">更新引擎出错：%1$s</string>
     <string name="err_engines_init_failed">引擎初始化失败：%1$s</string>
     <string name="err_engines_timeout">启动 FFmpeg/yt-dlp 超时</string>
-    <string name="update_downloading_pct">正在下载更新：%1$d%%</string>
-    <string name="update_ready_install">更新已就绪，可以安装</string>
-    <string name="btn_install_update">安装更新</string>
-    <string name="btn_update_browser">在浏览器中下载</string>
-    <string name="toast_allow_unknown_install">请开启“允许来自此来源的应用”并返回安装</string>
-    <string name="toast_update_download_err">应用内下载失败：%1$s</string>
 </resources>

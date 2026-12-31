@@ -158,10 +158,4 @@
     <string name="toast_engine_update_err">Erro ao atualizar motor: %1$s</string>
     <string name="err_engines_init_failed">Falha ao inicializar motores: %1$s</string>
     <string name="err_engines_timeout">Tempo esgotado ao iniciar FFmpeg/yt-dlp</string>
-    <string name="update_downloading_pct">Baixando atualização: %1$d%%</string>
-    <string name="update_ready_install">Atualização pronta para instalar</string>
-    <string name="btn_install_update">Instalar atualização</string>
-    <string name="btn_update_browser">Baixar pelo navegador</string>
-    <string name="toast_allow_unknown_install">Ative \'Permitir desta fonte\' e volte para instalar</string>
-    <string name="toast_update_download_err">Não foi possível baixar no app: %1$s</string>
 </resources>

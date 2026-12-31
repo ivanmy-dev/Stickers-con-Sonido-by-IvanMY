@@ -158,10 +158,4 @@
     <string name="toast_engine_update_err">Erreur mise à jour moteur : %1$s</string>
     <string name="err_engines_init_failed">Échec d\'initialisation des moteurs : %1$s</string>
     <string name="err_engines_timeout">Délai dépassé pour FFmpeg/yt-dlp</string>
-    <string name="update_downloading_pct">Téléchargement de la mise à jour : %1$d%%</string>
-    <string name="update_ready_install">Mise à jour prête à installer</string>
-    <string name="btn_install_update">Installer la mise à jour</string>
-    <string name="btn_update_browser">Télécharger dans le navigateur</string>
-    <string name="toast_allow_unknown_install">Activez \'Autoriser de cette source\' puis revenez installer</string>
-    <string name="toast_update_download_err">Échec du téléchargement interne : %1$s</string>
 </resources>

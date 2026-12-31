@@ -15,7 +15,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -99,9 +98,6 @@ class MainActivity : AppCompatActivity() {
     private var updateCheckStarted: Boolean = false
     private var requiredUpdateRelease: AppReleaseInfo? = null
     private var isUpdateRequiredBlocking: Boolean = false
-    private var downloadedUpdateApk: File? = null
-    private var isDownloadingUpdate: Boolean = false
-    private var waitingUnknownSourcesPermission: Boolean = false
     private var converterTabUnlocked: Boolean = false
     private var editorUnlocked: Boolean = false
     private var activeConverterUrl: String? = null
@@ -352,17 +348,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (waitingUnknownSourcesPermission) {
-            waitingUnknownSourcesPermission = false
-            val apk = downloadedUpdateApk
-            if (apk != null && apk.exists() && packageManager.canRequestPackageInstalls()) {
-                runCatching {
-                    AppUpdater.launchApkInstaller(this, apk)
-                }.onFailure { err ->
-                    toast(getString(R.string.toast_update_download_err, err.message.orEmpty()))
-                }
-            }
-        }
         if (!isUpdateRequiredBlocking) {
             waBridge.onHostResume(binding.waWebView)
             val st = waBridge.connectionState.value
@@ -589,25 +574,6 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnUpdateExtractor.setOnClickListener { updateExtractor() }
         binding.btnUpdateAppNow.setOnClickListener {
-            val rel = requiredUpdateRelease ?: return@setOnClickListener
-            val existingApk = downloadedUpdateApk
-            if (existingApk != null && existingApk.exists()) {
-                installDownloadedUpdate(existingApk)
-                return@setOnClickListener
-            }
-            if (!AppUpdater.isAllowedDownloadUrl(rel.apkUrl) || !rel.apkUrl.contains(".apk", ignoreCase = true)) {
-                runCatching {
-                    AppUpdater.openReleaseDownload(this, rel)
-                    toast(getString(R.string.toast_opening_browser_update))
-                }.onFailure { err ->
-                    toast(getString(R.string.toast_browser_error, err.message.orEmpty()))
-                }
-                return@setOnClickListener
-            }
-            startInAppUpdateDownload(rel)
-        }
-
-        binding.btnUpdateInBrowser.setOnClickListener {
             val rel = requiredUpdateRelease ?: return@setOnClickListener
             runCatching {
                 AppUpdater.openReleaseDownload(this, rel)
@@ -2112,73 +2078,12 @@ class MainActivity : AppCompatActivity() {
 
                 binding.tvUpdateRequiredVersion.text = getString(R.string.update_new_version, res.release.versionName)
                 binding.tvUpdateRequiredVersion.visibility = View.VISIBLE
-                binding.pbUpdateDownload.visibility = View.GONE
-                binding.tvUpdateProgress.visibility = View.GONE
                 binding.btnUpdateAppNow.isEnabled = true
                 binding.btnUpdateAppNow.text = getString(R.string.btn_update_app)
                 applyWorkspaceVisibility(waBridge.connectionState.value)
             } else if (res is UpdateCheckResult.Error) {
                 AppErrorLog.i("AppUpdate", "Check silencioso omitido: ${res.message}")
             }
-        }
-    }
-
-    private fun startInAppUpdateDownload(rel: AppReleaseInfo) {
-        if (isDownloadingUpdate) return
-        isDownloadingUpdate = true
-        binding.btnUpdateAppNow.isEnabled = false
-        binding.pbUpdateDownload.visibility = View.VISIBLE
-        binding.tvUpdateProgress.visibility = View.VISIBLE
-        binding.pbUpdateDownload.setProgressCompat(0, false)
-        binding.tvUpdateProgress.text = getString(R.string.update_downloading_pct, 0)
-
-        lifecycleScope.launch {
-            try {
-                val apkFile = AppUpdater.downloadReleaseApk(this@MainActivity, rel) { pct ->
-                    runOnUiThread {
-                        binding.pbUpdateDownload.setProgressCompat(pct, true)
-                        binding.tvUpdateProgress.text = getString(R.string.update_downloading_pct, pct)
-                    }
-                }
-                downloadedUpdateApk = apkFile
-                binding.pbUpdateDownload.setProgressCompat(100, true)
-                binding.tvUpdateProgress.text = getString(R.string.update_ready_install)
-                binding.btnUpdateAppNow.isEnabled = true
-                binding.btnUpdateAppNow.text = getString(R.string.btn_install_update)
-                installDownloadedUpdate(apkFile)
-            } catch (err: Throwable) {
-                AppErrorLog.e("AppUpdate", "Fallo descarga interna de actualización", err)
-                binding.pbUpdateDownload.visibility = View.GONE
-                binding.tvUpdateProgress.visibility = View.GONE
-                binding.btnUpdateAppNow.isEnabled = true
-                binding.btnUpdateAppNow.text = getString(R.string.btn_update_app)
-                toast(getString(R.string.toast_update_download_err, err.message.orEmpty()))
-            } finally {
-                isDownloadingUpdate = false
-            }
-        }
-    }
-
-    private fun installDownloadedUpdate(apkFile: File) {
-        if (!packageManager.canRequestPackageInstalls()) {
-            waitingUnknownSourcesPermission = true
-            toast(getString(R.string.toast_allow_unknown_install))
-            runCatching {
-                val settingsIntent = Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(settingsIntent)
-            }.onFailure { err ->
-                waitingUnknownSourcesPermission = false
-                toast(getString(R.string.toast_update_download_err, err.message.orEmpty()))
-            }
-            return
-        }
-        runCatching {
-            AppUpdater.launchApkInstaller(this, apkFile)
-        }.onFailure { err ->
-            toast(getString(R.string.toast_update_download_err, err.message.orEmpty()))
         }
     }
 

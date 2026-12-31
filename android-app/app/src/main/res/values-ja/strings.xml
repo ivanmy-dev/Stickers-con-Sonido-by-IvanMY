@@ -158,10 +158,4 @@
     <string name="toast_engine_update_err">エンジン更新エラー: %1$s</string>
     <string name="err_engines_init_failed">エンジンの初期化に失敗しました: %1$s</string>
     <string name="err_engines_timeout">FFmpeg/yt-dlp の起動がタイムアウトしました</string>
-    <string name="update_downloading_pct">アップデートをダウンロード中: %1$d%%</string>
-    <string name="update_ready_install">インストールの準備ができました</string>
-    <string name="btn_install_update">アップデートをインストール</string>
-    <string name="btn_update_browser">ブラウザでダウンロード</string>
-    <string name="toast_allow_unknown_install">「この提供元のアプリを許可」を有効にして戻ってください</string>
-    <string name="toast_update_download_err">アプリ内ダウンロードに失敗しました: %1$s</string>
 </resources>
