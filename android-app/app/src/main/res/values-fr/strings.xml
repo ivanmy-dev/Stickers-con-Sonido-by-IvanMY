@@ -158,4 +158,8 @@
     <string name="toast_engine_update_err">Erreur mise à jour moteur : %1$s</string>
     <string name="err_engines_init_failed">Échec d\'initialisation des moteurs : %1$s</string>
     <string name="err_engines_timeout">Délai dépassé pour FFmpeg/yt-dlp</string>
+    <string name="btn_send_report">Envoyer le rapport d\'erreurs</string>
+    <string name="btn_sending_report">Envoi du rapport...</string>
+    <string name="toast_report_sent">Rapport envoyé avec succès</string>
+    <string name="toast_report_send_err">Impossible d\'envoyer le rapport : %1$s</string>
 </resources>

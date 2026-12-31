@@ -117,7 +117,7 @@ Stickers-con-Sonido-by-IvanMY/
    - Selector `ES ▾` en la cabecera superior para 9 idiomas (español por defecto).
    - Check de actualización en `GitHub Releases /latest` al iniciar: bloquea el flujo con card centrada obligatoria si existe una versión mayor; abre la descarga oficial en el navegador del sistema.
 5. **Diagnóstico:**
-   - `AppErrorLog` en memoria con botones Ver/Ocultar, Copiar y Limpiar, más `ErrorReporter` que envía errores reales y crashes sanitizados en segundo plano al Worker `https://stickers-log-relay.ivanmy-studios.workers.dev` (con el Webhook de Discord protegido como Secret en Cloudflare, sin permisos nuevos en el manifiesto).
+   - `AppErrorLog` en memoria con botones Ver/Ocultar, Copiar, Limpiar y **Enviar reporte**, más `ErrorReporter` que envía errores reales/crashes sanitizados automáticamente (y el log completo bajo demanda) en segundo plano al Worker `https://stickers-log-relay.ivanmy-studios.workers.dev` (con el Webhook de Discord protegido como Secret en Cloudflare, sin permisos nuevos en el manifiesto).
 
 ### Reglas y decisiones de diseño que NO se deben romper
 - **Sin permisos sensibles de instalación:** No volver a agregar `REQUEST_INSTALL_PACKAGES` ni `FileProvider` en `AndroidManifest.xml`; provocan falsos positivos de Play Protect/seguridad en Android al distribuir el APK por fuera de Play Store.

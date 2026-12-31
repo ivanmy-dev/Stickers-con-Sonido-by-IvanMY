@@ -158,4 +158,8 @@
     <string name="toast_engine_update_err">更新引擎出错：%1$s</string>
     <string name="err_engines_init_failed">引擎初始化失败：%1$s</string>
     <string name="err_engines_timeout">启动 FFmpeg/yt-dlp 超时</string>
+    <string name="btn_send_report">发送错误报告</string>
+    <string name="btn_sending_report">正在发送报告...</string>
+    <string name="toast_report_sent">报告发送成功</string>
+    <string name="toast_report_send_err">无法发送报告：%1$s</string>
 </resources>

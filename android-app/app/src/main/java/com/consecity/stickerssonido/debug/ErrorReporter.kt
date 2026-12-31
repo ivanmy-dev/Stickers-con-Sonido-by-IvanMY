@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -118,6 +119,31 @@ object ErrorReporter {
         if (postReport(endpoint, BuildConfig.VERSION_NAME, deviceSummary(), sanitized)) {
             lastSentAtMs = System.currentTimeMillis()
             lastSentHash = hash
+        }
+    }
+
+    suspend fun sendReportNow(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
+        val ctx = context.applicationContext
+        val endpoint = BuildConfig.ERROR_REPORT_URL
+        if (endpoint.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Endpoint de reportes no configurado"))
+        }
+        if (!isOnline(ctx)) {
+            return@withContext Result.failure(IllegalStateException("Sin conexión a internet"))
+        }
+        val raw = AppErrorLog.logText.value
+        if (raw.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("No hay eventos registrados todavía"))
+        }
+        val sanitized = sanitizeLog(raw).takeLast(MAX_LOG_CHARS)
+        val payloadLog = "[MANUAL_REPORT]\n$sanitized"
+        val ok = postReport(endpoint, BuildConfig.VERSION_NAME, deviceSummary(), payloadLog)
+        if (ok) {
+            lastSentAtMs = System.currentTimeMillis()
+            lastSentHash = sha256Hex(sanitized)
+            Result.success(Unit)
+        } else {
+            Result.failure(IllegalStateException("El servidor de reportes no respondió"))
         }
     }
 

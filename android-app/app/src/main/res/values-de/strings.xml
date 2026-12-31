@@ -158,4 +158,8 @@
     <string name="toast_engine_update_err">Engine-Update-Fehler: %1$s</string>
     <string name="err_engines_init_failed">Engine-Initialisierung fehlgeschlagen: %1$s</string>
     <string name="err_engines_timeout">Zeitüberschreitung beim Start von FFmpeg/yt-dlp</string>
+    <string name="btn_send_report">Fehlerbericht senden</string>
+    <string name="btn_sending_report">Bericht wird gesendet...</string>
+    <string name="toast_report_sent">Bericht erfolgreich gesendet</string>
+    <string name="toast_report_send_err">Bericht konnte nicht gesendet werden: %1$s</string>
 </resources>

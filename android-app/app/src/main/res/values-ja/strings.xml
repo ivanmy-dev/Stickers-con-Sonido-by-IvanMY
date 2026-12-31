@@ -158,4 +158,8 @@
     <string name="toast_engine_update_err">エンジン更新エラー: %1$s</string>
     <string name="err_engines_init_failed">エンジンの初期化に失敗しました: %1$s</string>
     <string name="err_engines_timeout">FFmpeg/yt-dlp の起動がタイムアウトしました</string>
+    <string name="btn_send_report">エラーレポートを送信</string>
+    <string name="btn_sending_report">送信中...</string>
+    <string name="toast_report_sent">レポートを送信しました</string>
+    <string name="toast_report_send_err">レポートを送信できませんでした: %1$s</string>
 </resources>

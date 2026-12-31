@@ -35,6 +35,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.consecity.stickerssonido.databinding.ActivityMainBinding
 import com.consecity.stickerssonido.debug.AppErrorLog
+import com.consecity.stickerssonido.debug.ErrorReporter
 import com.consecity.stickerssonido.i18n.AppLocaleManager
 import com.consecity.stickerssonido.media.ConverterWebViewController
 import com.consecity.stickerssonido.media.InstagramExtractor
@@ -603,6 +604,25 @@ class MainActivity : AppCompatActivity() {
             AppErrorLog.clear()
             setDebugLogExpanded(false)
             toast(getString(R.string.toast_logs_cleared))
+        }
+
+        binding.btnSendDebugReport.setOnClickListener {
+            if (AppErrorLog.logText.value.isBlank()) {
+                toast(getString(R.string.toast_no_logs))
+                return@setOnClickListener
+            }
+            binding.btnSendDebugReport.isEnabled = false
+            binding.btnSendDebugReport.text = getString(R.string.btn_sending_report)
+            lifecycleScope.launch {
+                val res = ErrorReporter.sendReportNow(this@MainActivity)
+                binding.btnSendDebugReport.isEnabled = true
+                binding.btnSendDebugReport.text = getString(R.string.btn_send_report)
+                res.onSuccess {
+                    toast(getString(R.string.toast_report_sent))
+                }.onFailure { err ->
+                    toast(getString(R.string.toast_report_send_err, err.message.orEmpty()))
+                }
+            }
         }
     }
 

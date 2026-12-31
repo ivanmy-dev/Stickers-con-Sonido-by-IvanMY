@@ -158,4 +158,8 @@
     <string name="toast_engine_update_err">Errore aggiornamento motore: %1$s</string>
     <string name="err_engines_init_failed">Inizializzazione motori fallita: %1$s</string>
     <string name="err_engines_timeout">Timeout avvio FFmpeg/yt-dlp</string>
+    <string name="btn_send_report">Invia segnalazione errori</string>
+    <string name="btn_sending_report">Invio segnalazione...</string>
+    <string name="toast_report_sent">Segnalazione inviata correttamente</string>
+    <string name="toast_report_send_err">Impossibile inviare la segnalazione: %1$s</string>
 </resources>
