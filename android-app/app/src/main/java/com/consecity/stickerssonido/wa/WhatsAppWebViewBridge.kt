@@ -61,6 +61,13 @@ class WhatsAppWebViewBridge(private val context: Context) {
     private var lastLoggedMainFrameError: String? = null
     private val loggedConsoleIssues = LinkedHashSet<String>()
     private var hadLoadOrModuleError: Boolean = false
+    private var hasReachedReadyInLoad: Boolean = false
+    private var pendingModuleReloadRunnable: Runnable? = null
+
+    private fun cancelPendingModuleReload() {
+        pendingModuleReloadRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingModuleReloadRunnable = null
+    }
 
     private fun recordConsoleInfoOnce(key: String, line: Int, message: String) {
         if (loggedConsoleIssues.contains(key)) return
@@ -122,6 +129,7 @@ class WhatsAppWebViewBridge(private val context: Context) {
     }
 
     fun detach() {
+        cancelPendingModuleReload()
         networkCallback?.let { cb ->
             runCatching {
                 val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -291,14 +299,16 @@ class WhatsAppWebViewBridge(private val context: Context) {
                     if (isUnresolvedBoot) {
                         val isCoreModule = m.contains("WAWebChatCollection", ignoreCase = true) ||
                             m.contains("WAWebUserPrefsMeUser", ignoreCase = true)
-                        if (isCoreModule && !_connectionState.value.isReady) {
+                        if (isCoreModule && !_connectionState.value.isReady && !hasReachedReadyInLoad) {
                             hadLoadOrModuleError = true
-                            if (moduleRecoveryReloads < 1) {
+                            if (moduleRecoveryReloads < 1 && pendingModuleReloadRunnable == null) {
                                 moduleRecoveryReloads++
-                                mainHandler.postDelayed({
+                                val reloadTask = Runnable {
+                                    pendingModuleReloadRunnable = null
                                     val wv = attachedWebView
                                     val cur = _connectionState.value
-                                    if (wv != null && !cur.isReady && !cur.needsPairing && isNetworkAvailable()) {
+                                    if (wv != null && !cur.isReady && !hasReachedReadyInLoad &&
+                                        !cur.needsPairing && isNetworkAvailable()) {
                                         _connectionState.value = WaConnectionState(
                                             isReady = false,
                                             statusText = "Cargando...",
@@ -307,7 +317,9 @@ class WhatsAppWebViewBridge(private val context: Context) {
                                         )
                                         wv.loadUrl(WA_URL)
                                     }
-                                }, 5500L)
+                                }
+                                pendingModuleReloadRunnable = reloadTask
+                                mainHandler.postDelayed(reloadTask, 8000L)
                             }
                         }
                         val normalizedKey = "unresolved:" + m
@@ -492,6 +504,8 @@ class WhatsAppWebViewBridge(private val context: Context) {
     }
 
     fun reload(webView: WebView) {
+        cancelPendingModuleReload()
+        hasReachedReadyInLoad = false
         mainFrameErrorRetries = 0
         moduleRecoveryReloads = 0
         pendingNetworkRecovery = false
@@ -502,6 +516,8 @@ class WhatsAppWebViewBridge(private val context: Context) {
     }
 
     fun clearSession(webView: WebView) {
+        cancelPendingModuleReload()
+        hasReachedReadyInLoad = false
         mainHandler.post {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
@@ -518,10 +534,14 @@ class WhatsAppWebViewBridge(private val context: Context) {
         fun onWaStatus(ready: Boolean, detail: String, needsPairing: Boolean, progressPct: Int) {
             val prev = _connectionState.value
             if (ready) {
+                cancelPendingModuleReload()
+                hasReachedReadyInLoad = true
                 hadLoadOrModuleError = false
                 pendingNetworkRecovery = false
                 mainFrameErrorRetries = 0
                 moduleRecoveryReloads = 0
+            } else if (needsPairing) {
+                cancelPendingModuleReload()
             }
             val pct = when {
                 ready || needsPairing -> 100

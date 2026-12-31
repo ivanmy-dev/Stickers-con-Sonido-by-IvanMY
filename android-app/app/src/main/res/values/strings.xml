@@ -158,4 +158,10 @@
     <string name="toast_engine_update_err">Error actualizando motor: %1$s</string>
     <string name="err_engines_init_failed">Falló la inicialización de motores: %1$s</string>
     <string name="err_engines_timeout">Tiempo de espera agotado iniciando FFmpeg/yt-dlp</string>
+    <string name="update_downloading_pct">Descargando actualización: %1$d%%</string>
+    <string name="update_ready_install">Actualización lista para instalar</string>
+    <string name="btn_install_update">Instalar actualización</string>
+    <string name="btn_update_browser">Descargar desde el navegador</string>
+    <string name="toast_allow_unknown_install">Activa \'Permitir desde esta fuente\' y vuelve para instalar</string>
+    <string name="toast_update_download_err">No se pudo descargar internamente: %1$s</string>
 </resources>

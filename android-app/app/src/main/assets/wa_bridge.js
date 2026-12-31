@@ -419,6 +419,8 @@
   let cachedCcMod = null;
   let weakModulesHooked = false;
   let lastFallbackProbeMs = 0;
+  let sessionConfirmedReady = false;
+  let readyLostSinceMs = 0;
 
   function ensureWeakModules() {
     if (weakModulesHooked || typeof window.requireWeak !== "function") return;
@@ -430,21 +432,25 @@
   }
 
   function detectSyncStatus(allowModuleProbe = true) {
-    if (!navigator.onLine) return { ready: false, needsPairing: false, text: "Sin conexión a internet", progress: 0 };
+    if (!navigator.onLine) {
+      if (!sessionConfirmedReady) {
+        return { ready: false, needsPairing: false, text: "Sin conexión a internet", progress: 0 };
+      }
+      return { ready: true, needsPairing: false, text: "Dispositivo vinculado", progress: 100 };
+    }
     if (!hasLoader()) return { ready: false, needsPairing: false, text: "Cargando...", progress: 68 };
 
     ensureWeakModules();
 
     const hasPane = !!document.querySelector("#pane-side, [data-testid='chat-list']");
+    const hasRealChats = !!document.querySelector(
+      "#pane-side [role='listitem'], #pane-side [role='row'], [data-testid='cell-frame-container']"
+    );
     const bodyText = (document.body && document.body.innerText ? document.body.innerText : "").toLowerCase();
     const isStillSyncingText =
       bodyText.includes("iniciando sesión") || bodyText.includes("logging in") ||
       bodyText.includes("cargando") || bodyText.includes("loading your chats") ||
       bodyText.includes("organizando mensajes") || bodyText.includes("organizing messages");
-
-    if (hasPane) {
-      return { ready: true, needsPairing: false, text: "Dispositivo vinculado", progress: 100 };
-    }
 
     let hasMe = false;
     let chatLen = 0;
@@ -460,16 +466,33 @@
       }
       hasMe = !!(Me && (Me.getMaybeMePnUser?.() || Me.getMaybeMeLidUser?.()));
       chatLen = CC && CC.ChatCollection && CC.ChatCollection.length ? CC.ChatCollection.length : 0;
-      if (hasMe && chatLen > 0) {
-        return { ready: true, needsPairing: false, text: "Dispositivo vinculado", progress: 100 };
-      }
     } catch (_) {}
 
-    if (hasMe || isStillSyncingText) {
-      return { ready: false, needsPairing: false, text: "Cargando...", progress: hasMe ? 88 : 78 };
+    const rawReady = (!isStillSyncingText && hasPane && (hasMe || hasRealChats)) ||
+      (!isStillSyncingText && hasMe && chatLen > 0);
+
+    if (rawReady) {
+      sessionConfirmedReady = true;
+      readyLostSinceMs = 0;
+      return { ready: true, needsPairing: false, text: "Dispositivo vinculado", progress: 100 };
     }
+
     if (hasLoginUiReady()) {
+      sessionConfirmedReady = false;
+      readyLostSinceMs = 0;
       return { ready: false, needsPairing: true, text: "WhatsApp sin vincular", progress: 100 };
+    }
+
+    if (sessionConfirmedReady) {
+      if (readyLostSinceMs === 0) readyLostSinceMs = Date.now();
+      if (Date.now() - readyLostSinceMs < 6000) {
+        return { ready: true, needsPairing: false, text: "Dispositivo vinculado", progress: 100 };
+      }
+      sessionConfirmedReady = false;
+    }
+
+    if (hasMe || hasPane || isStillSyncingText) {
+      return { ready: false, needsPairing: false, text: "Cargando...", progress: hasMe ? 88 : 78 };
     }
 
     return { ready: false, needsPairing: false, text: "Cargando...", progress: 72 };

@@ -22,7 +22,11 @@ Distribución oficial únicamente por [GitHub](https://github.com/ivanmy-dev/Sti
 - Flujo ordenado en dos pasos: el Paso 1 para pegar el enlace o elegir archivo inicia abierto, mientras que el Paso 2 de vista previa y edición permanece bloqueado y cerrado hasta que cargas un video o foto.
 - Línea de tiempo de hasta 60 segundos con controles de inicio, final y reproducción independiente, junto con encuadre 1:1 movible sobre la vista previa o ajuste centrado con fondo transparente.
 - Opciones en Personalizar para silenciar el sonido del video, agregar un audio distinto desde tu celular, crear un sticker sin sonido, usar una imagen fija con audio, editar paquete y autor con firma predeterminada by IvànMY, o activar el envío automático.
-- Interfaz en español por defecto con selector para cambiar entre nueve idiomas principales, limpieza automática de temporales al terminar cada sticker y verificador de actualizaciones oficiales en GitHub para abrir la descarga desde el navegador sin perder tu vinculación.
+- Interfaz en español por defecto con selector para cambiar entre nueve idiomas principales, limpieza automática de temporales al terminar cada sticker y actualizador interno desde GitHub Releases que descarga la nueva versión dentro de la app, abre el instalador de Android y borra el archivo temporal al reiniciar sin perder tu vinculación.
+
+## Permisos
+
+- La aplicación puede solicitar el permiso para instalar aplicaciones desconocidas únicamente cuando hay una actualización oficial disponible en este repositorio de GitHub, con el fin de descargar e instalar la nueva versión dentro de la app y eliminar automáticamente el archivo temporal después. También incluye un enlace alternativo para descargar desde el navegador si prefieres no otorgar ese permiso.
 
 ---
 
@@ -46,7 +50,11 @@ Official distribution only through [GitHub](https://github.com/ivanmy-dev/Sticke
 - Clean two-step workflow: Step 1 for pasting a link or choosing a file starts open, while Step 2 for preview and editing stays locked and closed until a video or photo is loaded.
 - Timeline trimming up to 60 seconds with independent playback scrubbing, movable 1:1 framing over the video preview, or centered fit with transparent background.
 - Extra customization options to mute the original video audio, add an external audio track, make silent stickers, pair a still image with sound, edit pack and author names with default by IvànMY branding, or enable auto-send.
-- Spanish interface by default with a built-in selector for nine major languages, automatic cleanup of temporary files after creating a sticker, and startup checks for official GitHub updates that open directly in your browser without losing your linked WhatsApp session.
+- Spanish interface by default with a built-in selector for nine major languages, automatic cleanup of temporary files after creating a sticker, and a built-in updater for official GitHub Releases that downloads the update inside the app, opens the Android installer, and deletes the temporary file on next launch without losing your linked WhatsApp session.
+
+## Permissions
+
+- The app may request the permission to install unknown apps only when an official update is available in this GitHub repository, so it can download and install the new release in-app and automatically remove the temporary APK afterward. A fallback option to download from your browser is also included if you prefer not to grant that permission.
 
 ---
 

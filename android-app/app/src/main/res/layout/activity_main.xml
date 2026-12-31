@@ -188,6 +188,31 @@
                             android:textSize="12sp"
                             android:visibility="gone" />
 
+                        <com.google.android.material.progressindicator.LinearProgressIndicator
+                            android:id="@+id/pbUpdateDownload"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:indeterminate="false"
+                            android:max="100"
+                            android:progress="0"
+                            android:visibility="gone"
+                            app:indicatorColor="@color/ivan_accent"
+                            app:trackColor="@color/ivan_bg_surface"
+                            app:trackCornerRadius="4dp"
+                            app:trackThickness="6dp" />
+
+                        <TextView
+                            android:id="@+id/tvUpdateProgress"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center"
+                            android:text=""
+                            android:textColor="@color/ivan_text_muted"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnUpdateAppNow"
                             android:layout_width="match_parent"
@@ -197,6 +222,18 @@
                             android:textColor="@color/btn_pastel_text"
                             app:backgroundTint="@color/btn_pastel_bg"
                             app:rippleColor="@color/ivan_ripple_dark" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnUpdateInBrowser"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:minHeight="32dp"
+                            android:text="@string/btn_update_browser"
+                            android:textColor="@color/ivan_text_muted"
+                            android:textSize="12sp"
+                            app:rippleColor="@color/ivan_ripple_light" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

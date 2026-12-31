@@ -22,4 +22,12 @@ class AppUpdaterTest {
         assertFalse(AppUpdater.isNewerVersion("v1.6.0", "1.6.0"))
         assertFalse(AppUpdater.isNewerVersion("v1.5.9", "1.6.0"))
     }
+
+    @Test
+    fun `isAllowedDownloadUrl solo acepta https de github`() {
+        assertTrue(AppUpdater.isAllowedDownloadUrl("https://github.com/ivanmy-dev/Stickers-con-Sonido-by-IvanMY/releases/download/v1.8.0/Stickers.apk"))
+        assertTrue(AppUpdater.isAllowedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/1234/app.apk"))
+        assertFalse(AppUpdater.isAllowedDownloadUrl("http://github.com/ivanmy-dev/app.apk"))
+        assertFalse(AppUpdater.isAllowedDownloadUrl("https://evil.example.com/app.apk"))
+    }
 }

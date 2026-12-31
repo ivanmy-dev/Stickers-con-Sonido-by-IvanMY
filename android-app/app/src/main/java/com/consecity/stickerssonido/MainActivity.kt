@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -89,6 +90,7 @@ class MainActivity : AppCompatActivity() {
     private var initialRevealStarted: Boolean = false
     private var initialRevealCompleted: Boolean = false
     private var wasPreviouslyLinked: Boolean = false
+    private var sessionReadyInUi: Boolean = false
     private var pairingConfirmJob: kotlinx.coroutines.Job? = null
     private var unlinkedAutoReloadTried: Boolean = false
     private var waLoadingDotsStep: Int = 1
@@ -97,6 +99,9 @@ class MainActivity : AppCompatActivity() {
     private var updateCheckStarted: Boolean = false
     private var requiredUpdateRelease: AppReleaseInfo? = null
     private var isUpdateRequiredBlocking: Boolean = false
+    private var downloadedUpdateApk: File? = null
+    private var isDownloadingUpdate: Boolean = false
+    private var waitingUnknownSourcesPermission: Boolean = false
     private var converterTabUnlocked: Boolean = false
     private var editorUnlocked: Boolean = false
     private var activeConverterUrl: String? = null
@@ -347,6 +352,17 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (waitingUnknownSourcesPermission) {
+            waitingUnknownSourcesPermission = false
+            val apk = downloadedUpdateApk
+            if (apk != null && apk.exists() && packageManager.canRequestPackageInstalls()) {
+                runCatching {
+                    AppUpdater.launchApkInstaller(this, apk)
+                }.onFailure { err ->
+                    toast(getString(R.string.toast_update_download_err, err.message.orEmpty()))
+                }
+            }
+        }
         if (!isUpdateRequiredBlocking) {
             waBridge.onHostResume(binding.waWebView)
             val st = waBridge.connectionState.value
@@ -403,6 +419,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnWaReload.setOnClickListener {
             pairingConfirmJob?.cancel()
+            sessionReadyInUi = false
             currentPairingCode = null
             binding.pairingCodeBox.visibility = View.GONE
             binding.pairingErrorBox.visibility = View.GONE
@@ -412,11 +429,13 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnWaReloadVerifying.setOnClickListener {
             pairingConfirmJob?.cancel()
+            sessionReadyInUi = false
             waBridge.reload(binding.waWebView)
             toast(getString(R.string.wa_status_loading_prefix) + "...")
         }
 
         binding.btnWaReloadConnected.setOnClickListener {
+            sessionReadyInUi = false
             waBridge.reload(binding.waWebView)
             toast(getString(R.string.toast_reloading_wa))
         }
@@ -433,6 +452,7 @@ class MainActivity : AppCompatActivity() {
                     binding.pairingErrorBox.visibility = View.GONE
                     binding.waWebView.keepVisibleInBackground = false
                     wasPreviouslyLinked = false
+                    sessionReadyInUi = false
                     activeConverterUrl = null
                     remoteInfo = null
                     localVisualUri = null
@@ -569,6 +589,25 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnUpdateExtractor.setOnClickListener { updateExtractor() }
         binding.btnUpdateAppNow.setOnClickListener {
+            val rel = requiredUpdateRelease ?: return@setOnClickListener
+            val existingApk = downloadedUpdateApk
+            if (existingApk != null && existingApk.exists()) {
+                installDownloadedUpdate(existingApk)
+                return@setOnClickListener
+            }
+            if (!AppUpdater.isAllowedDownloadUrl(rel.apkUrl) || !rel.apkUrl.contains(".apk", ignoreCase = true)) {
+                runCatching {
+                    AppUpdater.openReleaseDownload(this, rel)
+                    toast(getString(R.string.toast_opening_browser_update))
+                }.onFailure { err ->
+                    toast(getString(R.string.toast_browser_error, err.message.orEmpty()))
+                }
+                return@setOnClickListener
+            }
+            startInAppUpdateDownload(rel)
+        }
+
+        binding.btnUpdateInBrowser.setOnClickListener {
             val rel = requiredUpdateRelease ?: return@setOnClickListener
             runCatching {
                 AppUpdater.openReleaseDownload(this, rel)
@@ -1171,10 +1210,12 @@ class MainActivity : AppCompatActivity() {
             waBridge.connectionState.collect { st ->
                 if (isUpdateRequiredBlocking) return@collect
                 val pendingUnlinkCheck = !st.isReady && st.needsPairing && wasPreviouslyLinked
-                val uiState = if (pendingUnlinkCheck) {
-                    st.copy(needsPairing = false, statusText = "Cargando...", progress = max(st.progress, 90).coerceAtMost(96))
-                } else {
-                    st
+                val uiState = when {
+                    sessionReadyInUi && !st.needsPairing ->
+                        st.copy(isReady = true, statusText = "Dispositivo vinculado", progress = 100)
+                    pendingUnlinkCheck ->
+                        st.copy(needsPairing = false, statusText = "Cargando...", progress = max(st.progress, 90).coerceAtMost(96))
+                    else -> st
                 }
 
                 renderWaStatusHeader(uiState)
@@ -1183,6 +1224,7 @@ class MainActivity : AppCompatActivity() {
                     pairingConfirmJob?.cancel()
                     pairingConfirmJob = null
                     unlinkedAutoReloadTried = false
+                    sessionReadyInUi = true
                     val justBecameReady = !wasPreviouslyLinked
                     wasPreviouslyLinked = true
                     waPrefs.edit().putBoolean("was_linked", true).apply()
@@ -1218,6 +1260,7 @@ class MainActivity : AppCompatActivity() {
                                 val confirmed = waBridge.connectionState.value
                                 if (confirmed.isReady || !confirmed.needsPairing) return@launch
                                 wasPreviouslyLinked = false
+                                sessionReadyInUi = false
                                 waPrefs.edit().putBoolean("was_linked", false).apply()
                                 if (!initialRevealStarted) {
                                     initialRevealStarted = true
@@ -1283,24 +1326,25 @@ class MainActivity : AppCompatActivity() {
 
         binding.cardUpdateRequired.visibility = View.GONE
         binding.cardWaConnection.visibility = View.VISIBLE
-        val showPairingUi = !st.isReady && (st.needsPairing || !wasPreviouslyLinked)
-        binding.mainContentRoot.gravity = if (st.isReady) Gravity.TOP else Gravity.CENTER_VERTICAL
-        val showConverterTab = st.isReady && converterTabUnlocked
+        val effectiveReady = st.isReady || (sessionReadyInUi && !st.needsPairing)
+        val showPairingUi = !effectiveReady && (st.needsPairing || !wasPreviouslyLinked)
+        binding.mainContentRoot.gravity = if (effectiveReady) Gravity.TOP else Gravity.CENTER_VERTICAL
+        val showConverterTab = effectiveReady && converterTabUnlocked
         binding.tabLayout.getTabAt(1)?.view?.visibility = if (showConverterTab) View.VISIBLE else View.GONE
         binding.tabLayout.requestLayout()
         binding.pairingFormContainer.visibility = if (showPairingUi) View.VISIBLE else View.GONE
-        binding.btnWaReloadConnected.visibility = if (st.isReady) View.VISIBLE else View.GONE
-        binding.btnWaLogout.visibility = if (st.isReady) View.VISIBLE else View.GONE
+        binding.btnWaReloadConnected.visibility = if (effectiveReady) View.VISIBLE else View.GONE
+        binding.btnWaLogout.visibility = if (effectiveReady) View.VISIBLE else View.GONE
         binding.cardWaRequiredNotice.visibility = if (showPairingUi) View.VISIBLE else View.GONE
-        binding.cardSource.visibility = if (st.isReady) View.VISIBLE else View.GONE
-        binding.cardEditor.visibility = if (st.isReady) View.VISIBLE else View.GONE
-        binding.cardCache.visibility = if (st.isReady) View.VISIBLE else View.GONE
-        binding.cardDebugLog.visibility = if (st.isReady || (showPairingUi && AppErrorLog.errorCount.value > 0)) View.VISIBLE else View.GONE
+        binding.cardSource.visibility = if (effectiveReady) View.VISIBLE else View.GONE
+        binding.cardEditor.visibility = if (effectiveReady) View.VISIBLE else View.GONE
+        binding.cardCache.visibility = if (effectiveReady) View.VISIBLE else View.GONE
+        binding.cardDebugLog.visibility = if (effectiveReady || (showPairingUi && AppErrorLog.errorCount.value > 0)) View.VISIBLE else View.GONE
 
         if (!showConverterTab && binding.tabLayout.selectedTabPosition == 1) {
             binding.tabLayout.getTabAt(0)?.select()
         }
-        if (st.isReady) {
+        if (effectiveReady) {
             currentPairingCode = null
             WaLinkingService.stop(this@MainActivity)
             binding.waWebView.keepVisibleInBackground = false
@@ -2068,12 +2112,73 @@ class MainActivity : AppCompatActivity() {
 
                 binding.tvUpdateRequiredVersion.text = getString(R.string.update_new_version, res.release.versionName)
                 binding.tvUpdateRequiredVersion.visibility = View.VISIBLE
+                binding.pbUpdateDownload.visibility = View.GONE
+                binding.tvUpdateProgress.visibility = View.GONE
                 binding.btnUpdateAppNow.isEnabled = true
                 binding.btnUpdateAppNow.text = getString(R.string.btn_update_app)
                 applyWorkspaceVisibility(waBridge.connectionState.value)
             } else if (res is UpdateCheckResult.Error) {
                 AppErrorLog.i("AppUpdate", "Check silencioso omitido: ${res.message}")
             }
+        }
+    }
+
+    private fun startInAppUpdateDownload(rel: AppReleaseInfo) {
+        if (isDownloadingUpdate) return
+        isDownloadingUpdate = true
+        binding.btnUpdateAppNow.isEnabled = false
+        binding.pbUpdateDownload.visibility = View.VISIBLE
+        binding.tvUpdateProgress.visibility = View.VISIBLE
+        binding.pbUpdateDownload.setProgressCompat(0, false)
+        binding.tvUpdateProgress.text = getString(R.string.update_downloading_pct, 0)
+
+        lifecycleScope.launch {
+            try {
+                val apkFile = AppUpdater.downloadReleaseApk(this@MainActivity, rel) { pct ->
+                    runOnUiThread {
+                        binding.pbUpdateDownload.setProgressCompat(pct, true)
+                        binding.tvUpdateProgress.text = getString(R.string.update_downloading_pct, pct)
+                    }
+                }
+                downloadedUpdateApk = apkFile
+                binding.pbUpdateDownload.setProgressCompat(100, true)
+                binding.tvUpdateProgress.text = getString(R.string.update_ready_install)
+                binding.btnUpdateAppNow.isEnabled = true
+                binding.btnUpdateAppNow.text = getString(R.string.btn_install_update)
+                installDownloadedUpdate(apkFile)
+            } catch (err: Throwable) {
+                AppErrorLog.e("AppUpdate", "Fallo descarga interna de actualización", err)
+                binding.pbUpdateDownload.visibility = View.GONE
+                binding.tvUpdateProgress.visibility = View.GONE
+                binding.btnUpdateAppNow.isEnabled = true
+                binding.btnUpdateAppNow.text = getString(R.string.btn_update_app)
+                toast(getString(R.string.toast_update_download_err, err.message.orEmpty()))
+            } finally {
+                isDownloadingUpdate = false
+            }
+        }
+    }
+
+    private fun installDownloadedUpdate(apkFile: File) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            waitingUnknownSourcesPermission = true
+            toast(getString(R.string.toast_allow_unknown_install))
+            runCatching {
+                val settingsIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(settingsIntent)
+            }.onFailure { err ->
+                waitingUnknownSourcesPermission = false
+                toast(getString(R.string.toast_update_download_err, err.message.orEmpty()))
+            }
+            return
+        }
+        runCatching {
+            AppUpdater.launchApkInstaller(this, apkFile)
+        }.onFailure { err ->
+            toast(getString(R.string.toast_update_download_err, err.message.orEmpty()))
         }
     }
 
